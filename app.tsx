@@ -74,12 +74,12 @@ const names = [
 import { phaseAt, sessionState, analyze, triggers, trend } from "./engine";
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 function Plot({
-  data:source,code,levels,
+  data:source,code,levels,dailyBars,
   area:defaultArea = false,
   step:initial = 1,
   vwap = false,
 }: {
-  data: Bar[];code?:string;levels?:Levels;
+  data: Bar[];code?:string;levels?:Levels;dailyBars?:Bar[];
   area?: boolean;
   step?: number;
   vwap?: boolean;
@@ -87,7 +87,7 @@ function Plot({
   const [step,interval]=state(initial)
   const [archive,load]=state<{code:string;bars:Bar[]}|null>(null)
   const [lines,change]=state<string[]>(["EMA 9","EMA 21","S/R",...(vwap?["VWAP"]:[])])
-  const historical=step>=1440&&!!code
+  const historical=step>=1440&&!!code&&!dailyBars
   useEffect(()=>{
    if(!historical||!code)return
    const ctl=new AbortController()
@@ -95,7 +95,7 @@ function Plot({
    fetch("/api/history/"+encodeURIComponent(code),{signal:ctl.signal}).then(r=>r.ok?r.json():[]).then(bars=>{if(!ctl.signal.aborted)load({code,bars:validSeries(bars)?bars as Bar[]:[]})}).catch(()=>{if(!ctl.signal.aborted)load({code,bars:[]})})
    return ()=>ctl.abort()
   },[historical,code])
-  const data=historical?(archive?.code===code?archive!.bars:[]):source
+  const data=dailyBars&&step>=1440?dailyBars:historical?(archive?.code===code?archive!.bars:[]):source
   const showVW=step<1440&&lines.includes("VWAP")
   const [area,setArea]=state(()=>{const saved=localStorage.getItem("chart16");return saved===null?defaultArea:saved==="area"});
   const ref = useRef<HTMLDivElement>(null);
@@ -206,11 +206,12 @@ function Plot({
     return () => chart.remove();
   }, [data, area, step, lines,showVW,levels?.entry,levels?.sl,levels?.tp]);
   return <><div className="switch16 frame17" role="group" aria-label="Timeframe">
-    {frames.filter(([n])=>(code&&initial<1440)||n>=1440).map(([n,label])=><button key={n} aria-pressed={step===n} onClick={()=>interval(n)}>{label}</button>)}
+    {frames.filter(([n])=>(code&&initial<1440)||dailyBars||n>=1440).map(([n,label])=><button key={n} aria-pressed={step===n} onClick={()=>interval(n)}>{label}</button>)}
   </div><div className="switch16 frame17" role="group" aria-label="Jenis grafik">
     {["EMA 9","EMA 21","RSI 14","Stop ATR",...(step<1440?["VWAP"]:[]),"S/R"].map((name,i)=><button key={name} style={lines.includes(name)?{color:["#54caff","#c593ff","#63dfbc","#ff737a","#ffc735"][i]}:{}} aria-pressed={lines.includes(name)} onClick={()=>change(lines.includes(name)?lines.filter(x=>x!==name):[...lines,name])}>{name}</button>)}
     {["Area","Candlestick"].map((label,i)=><button key={label} aria-pressed={area===(i===0)} onClick={()=>{setArea(i===0);localStorage.setItem("chart16",i===0?"area":"candle")}}>{label}</button>)}
   </div>
+  {dailyBars&&<small>{step>=1440?(data.length?"Harian Yahoo · "+dayOf(data.at(-1)!.time):"Data harian belum tersedia"):"Intraday · WIB"}</small>}
   {historical&&<small>{archive?.code!==code?"Memuat arsip…":data.length?"SQLite · "+dayOf(data.at(-1)!.time)+" · periode terakhir bisa parsial":"Riwayat kosong. Sinkronkan arsip di Scanner."}</small>}
   {data.length>0&&aggregate(data,step).length<15&&(lines.includes("RSI 14")||lines.includes("Stop ATR"))&&<small>RSI dan stop ATR perlu 15 candle.</small>}
   {lines.includes("S/R")&&data.length>0&&<small>{aggregate(data,step).length>=21?"S/R · ekstrem 20 candle sebelumnya":"S/R perlu 21 candle"}</small>}
@@ -1411,22 +1412,28 @@ function App() {
               <>
                 <div className="grid">
                   <section>
-                    <h2>Yahoo Finance · harga harian · 6 bulan</h2>
-                    {completed.length ? (
-                      <Plot data={completed} step={1440} />
-                    ) : (
-                      <p>Grafik harian belum tersedia.</p>
-                    )}
+                    <h2>Harga {s.code} · Yahoo Finance</h2>
+                    <Plot data={s.b} dailyBars={completed} step={1440} vwap />
                   </section>
                   <DailyBrief bars={completed} />
                 </div>
                 <section>
                   <h2>
-                    Intraday · {stamp(s.z)} WIB ·{" "}
+                    Ringkasan sesi · {stamp(s.z)} WIB ·{" "}
                     {online ? "Yahoo" : origin}
                   </h2>
                   <p>{s.reason}</p>
-                  <Plot data={s.b} code={s.code} step={5} vwap />
+                  <div className="session19">
+                  {[
+                    ["Harga buka",fmt(s.b[0].open)],
+                    ["Terakhir",fmt(s.p)],
+                    ["Terendah",fmt(Math.min(...s.b.map(x=>x.low)))],
+                    ["Tertinggi",fmt(Math.max(...s.b.map(x=>x.high)))],
+                    ["Rata-rata (VWAP)",s.vw?fmt(s.vw):"—"],
+                    ["Volume (lot)",fmt(s.b.reduce((n,x)=>n+x.volume,0)/100)],
+                  ].map(([label,value])=><div key={label}>{label}<b>{value}</b></div>)}
+                  </div>
+                  <p>{s.vw?"Harga terakhir "+(s.p===s.vw?"sama dengan":fmt(Math.abs(100*(s.p/s.vw-1)))+"% "+(s.p>s.vw?"di atas":"di bawah"))+" rata-rata harga tertimbang volume.":""} Ringkasan mengikuti data sesi yang tersedia.</p>
                 </section>
               </>
             )}

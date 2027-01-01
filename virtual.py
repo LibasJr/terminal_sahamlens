@@ -1,5 +1,6 @@
 """Personal, local virtual account. Never routes an order to a broker."""
 import asyncio
+import execution as ex
 import hashlib
 import json
 import secrets
@@ -31,6 +32,7 @@ router=APIRouter(prefix="/api/virtual",dependencies=[Depends(guard)])
 def init():
     history.init()
     with connection() as db:
+        ex.init(db)
         db.executescript("""
         CREATE TABLE IF NOT EXISTS virtual_user(id INTEGER PRIMARY KEY CHECK(id=1),
         name TEXT,salt BLOB,digest BLOB,token TEXT,expires INTEGER,failed INTEGER,cooldown INTEGER,cash INTEGER);
@@ -75,7 +77,9 @@ def login(data:Login,response:Response):
             raise HTTPException(429,"Tunggu satu menit sebelum mencoba lagi")
         salt=row[1] if row else secrets.token_bytes(16)
         digest=hashlib.scrypt(data.password.encode(),salt=salt,n=32768,r=8,p=1,maxmem=67108864)
+        recovery=None
         if not row:
+            recovery=rotate(db)
             db.execute("INSERT INTO virtual_user VALUES(1,?,?,?,NULL,0,0,0,?)",(data.name,salt,digest,START))
         elif not secrets.compare_digest(row[2],digest) or row[0]!=data.name:
             db.execute("UPDATE virtual_user SET failed=?,cooldown=?",((row[3]+1)%5,now+60 if row[3]>=4 else 0))
@@ -84,7 +88,34 @@ def login(data:Login,response:Response):
         db.execute("UPDATE virtual_user SET failed=0,cooldown=0,token=?,expires=?",
                    (hashlib.sha256(token.encode()).hexdigest(),now+28800))
     response.set_cookie(COOKIE,token,httponly=True,samesite="strict",max_age=28800,path="/api/virtual")
-    return {"ok":True}
+    return {"ok":True,"recovery":recovery}
+
+def rotate(db):
+    key=secrets.token_urlsafe(24)
+    db.execute("INSERT OR REPLACE INTO v19_recovery VALUES(1,?)",(hashlib.sha256(key.encode()).digest(),))
+    return key
+
+class Reset(Login):
+    key:str=Field(min_length=20,max_length=100)
+
+@router.post("/reset")
+def reset(data:Reset):
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row=db.execute("SELECT name,v19_recovery.digest FROM virtual_user JOIN v19_recovery USING(id)").fetchone()
+        if not row or row[0]!=data.name or not secrets.compare_digest(row[1],hashlib.sha256(data.key.strip().encode()).digest()):
+            raise HTTPException(400,"Nama pengguna atau kode pemulihan salah.")
+        salt=secrets.token_bytes(16)
+        digest=hashlib.scrypt(data.password.encode(),salt=salt,n=32768,r=8,p=1,maxmem=67108864)
+        db.execute("UPDATE virtual_user SET salt=?,digest=?,token=NULL,expires=0,failed=0,cooldown=0",(salt,digest))
+        return {"recovery":rotate(db)}
+
+@router.post("/recovery")
+def recovery(request:Request):
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        authorize(db,request)
+        return {"recovery":rotate(db)}
 
 @router.post("/logout")
 def logout(request:Request,response:Response):
@@ -106,13 +137,15 @@ class Order(BaseModel):
     price:float=Field(gt=0,allow_inf_nan=False)
     sl:float|None=Field(default=None,gt=0,allow_inf_nan=False)
     tp:float|None=Field(default=None,gt=0,allow_inf_nan=False)
+    limit:float|None=Field(default=None,gt=0,le=1e9,allow_inf_nan=False)
+    trail:float|None=Field(default=None,gt=0,lt=100,allow_inf_nan=False)
     nonce:str=Field(pattern=r"^[a-f0-9-]{36}$")
 
 @router.post("/order")
 def order(o:Order,request:Request):
     with connection() as db:
         db.execute("BEGIN IMMEDIATE")
-        _,cash=authorize(db,request)
+        authorize(db,request)
         if db.execute("SELECT 1 FROM virtual_log WHERE nonce=?",(o.nonce,)).fetchone():
             raise HTTPException(409,"Order telah diproses")
         if history.lock.locked() or o.session!=latest(db) or o.code=="IHSG":
@@ -120,47 +153,58 @@ def order(o:Order,request:Request):
         quote=db.execute("SELECT close FROM daily_yahoo WHERE code=? AND session=? AND volume>0",(o.code,o.session)).fetchone()
         if not quote or quote[0]!=o.price:
             raise HTTPException(409,"Harga tidak tersedia atau berubah")
-        held,cost=db.execute("SELECT lots,cost FROM virtual_positions WHERE code=?",(o.code,)).fetchone() or (0,0)
-        gross=o.price*100*o.lots
-        if o.side=="Beli":
-            amount=round(gross*1.0015*1.001)
-            if amount>cash:
-                raise HTTPException(400,"Saldo virtual tidak cukup")
-            if (o.sl and o.sl>=o.price) or (o.tp and o.tp<=o.price):
-                raise HTTPException(400,"SL harus di bawah dan TP di atas harga beli")
-            db.execute("INSERT INTO virtual_positions VALUES(?,?,?,?,?) ON CONFLICT(code) DO UPDATE SET lots=excluded.lots,cost=excluded.cost,sl=COALESCE(excluded.sl,sl),tp=COALESCE(excluded.tp,tp)",
-                       (o.code,held+o.lots,cost+amount,o.sl,o.tp))
-            cash-=amount
-            pnl=None
-        else:
-            if held<o.lots:
-                raise HTTPException(400,"Lot virtual tidak cukup")
-            amount=round(gross*.9975*.999)
-            basis=round(cost*o.lots/held)
-            pnl=amount-basis
-            cash+=amount
-            if held==o.lots:
-                db.execute("DELETE FROM virtual_positions WHERE code=?",(o.code,))
-            else:
-                db.execute("UPDATE virtual_positions SET lots=?,cost=? WHERE code=?",(held-o.lots,cost-basis,o.code))
-        db.execute("UPDATE virtual_user SET cash=?",(cash,))
-        db.execute("INSERT INTO virtual_log(stamp,session,code,side,lots,price,amount,pnl,nonce) VALUES(?,?,?,?,?,?,?,?,?)",
-                   (int(time.time()),o.session,o.code,o.side,o.lots,o.price,amount,pnl,o.nonce))
-    return {"amount":amount}
+        ex.settle(db,o.session)
+        return ex.submit(db,o)
+
+class Cancel(BaseModel):
+    id:str
+
+@router.post("/cancel")
+def cancel(data:Cancel,request:Request):
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        authorize(db,request)
+        if history.lock.locked():raise HTTPException(409,"Tunggu sinkronisasi selesai")
+        ex.settle(db,latest(db))
+        if not db.execute("UPDATE v19_limits SET status='Dibatalkan' WHERE id=? AND status='Menunggu'",(data.id,)).rowcount:
+            raise HTTPException(409,"Pesanan sudah tidak aktif")
+        return {"ok":True}
+
+class Protect(BaseModel):
+    code:str=Field(pattern=r"^[A-Z]{4}$")
+    sl:float|None=Field(default=None,gt=0,allow_inf_nan=False)
+    tp:float|None=Field(default=None,gt=0,allow_inf_nan=False)
+    trail:float|None=Field(default=None,gt=0,lt=100,allow_inf_nan=False)
+
+@router.post("/protect")
+def protect(data:Protect,request:Request):
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        authorize(db,request)
+        if history.lock.locked():raise HTTPException(409,"Tunggu sinkronisasi selesai")
+        stamp=latest(db)
+        ex.settle(db,stamp)
+        q=db.execute("SELECT close FROM daily_yahoo WHERE code=? AND session=? AND volume>0",(data.code,stamp)).fetchone()
+        if not q or not ex.holdings(db,data.code)[0]:
+            raise HTTPException(409,"Posisi atau harga tidak tersedia")
+        ex.protection(db,data.code,data.sl,data.tp,data.trail,q[0],ex.first_day(stamp))
+        return {"ok":True}
 
 message="Menunggu arsip 2027"
 @router.get("/account")
 def account(request:Request):
     with connection() as db:
-        db.execute("BEGIN")
-        name,cash=authorize(db,request)
+        db.execute("BEGIN IMMEDIATE")
+        authorize(db,request)
         stamp=latest(db)
+        if not history.lock.locked():ex.settle(db,stamp)
+        name,cash=authorize(db,request)
         quotes=dict(db.execute("SELECT code,close FROM daily_yahoo WHERE session=? AND code!='IHSG' AND volume>0 AND close>0 ORDER BY code",(stamp,)))
-        positions=[dict(code=k,lots=n,cost=c,sl=s,tp=t) for k,n,c,s,t in db.execute("SELECT * FROM virtual_positions ORDER BY code")]
-        trades=[dict(stamp=a,session=b,code=c,side=d,lots=e,price=f,amount=g,pnl=h) for a,b,c,d,e,f,g,h in db.execute("SELECT stamp,session,code,side,lots,price,amount,pnl FROM virtual_log ORDER BY id DESC LIMIT 100")]
+        positions=[dict(code=k,lots=n,cost=c,sl=s,tp=t,trail=r,peak=p,active=start) for k,n,c,s,t,r,p,start in db.execute("SELECT code,lots,cost,sl,tp,trail,peak,start FROM virtual_positions LEFT JOIN v19_rules USING(code)")]
+        trades=[dict(stamp=a,session=b,code=c,side=d,lots=e,price=f,amount=g,pnl=h,reason=r) for a,b,c,d,e,f,g,h,r in db.execute("SELECT stamp,session,code,side,lots,price,amount,pnl,reason FROM virtual_log LEFT JOIN v19_reasons USING(nonce) ORDER BY id DESC LIMIT 100")]
         paper=db.execute("SELECT payload FROM paper_snapshot WHERE id=1").fetchone()
         return dict(name=name,cash=cash,initial=START,session=stamp,quotes=quotes,positions=positions,trades=trades,
-                    paper=json.loads(paper[0]) if paper else None,message=message)
+                    paper=json.loads(paper[0]) if paper else None,message=message,**ex.extras(db))
 
 def update_paper():
     global message
@@ -197,13 +241,18 @@ def update_paper():
                    (stamp,json.dumps(payload)))
     message="Arsip sudah diproses"
 
+def settle_manual():
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        ex.settle(db,latest(db))
+
 async def scheduler():
     global message
     attempted=None
     while True:
         try:
             dt=datetime.fromtimestamp(time.time()+WIB,timezone.utc)
-            if dt.year==2027 and dt.weekday()<5 and dt.hour>=17 and attempted!=dt.date() and history.lock.acquire(False):
+            if dt.weekday()<5 and dt.hour>=17 and attempted!=dt.date() and history.lock.acquire(False):
                 attempted=dt.date()
                 message="Sinkronisasi Yahoo"
                 try:
@@ -211,6 +260,7 @@ async def scheduler():
                 finally:
                     history.lock.release()
             if not history.lock.locked():
+                await asyncio.to_thread(settle_manual)
                 await asyncio.to_thread(update_paper)
         except Exception as exc:
             message="Periksa sinkronisasi arsip atau Node.js 24 · "+type(exc).__name__

@@ -1,3 +1,4 @@
+import { Auth, Backup, Equity } from "./Account19";
 import { useEffect, useState, type ReactNode } from "react";
 import { initial } from "./paper";
 import { day } from "./rating";
@@ -7,6 +8,20 @@ type Side = "Beli" | "Jual";
 type Portfolio = {
   name: string;
   cash: number;
+  reserved: number;
+  hasRecovery: boolean;
+  curve: [number, number | null][];
+  limits: {
+    id: string;
+    code: string;
+    side: string;
+    lots: number;
+    price: number;
+    start: number;
+    status: string;
+    filled: number | null;
+    session: number | null;
+  }[];
   initial: number;
   session: number;
   quotes: Record<string, number>;
@@ -16,9 +31,13 @@ type Portfolio = {
     cost: number;
     sl: number | null;
     tp: number | null;
+    trail: number | null;
+    peak: number | null;
+    active: number | null;
   }[];
   trades: {
     stamp: number;
+    reason: string | null;
     session: number;
     code: string;
     side: Side;
@@ -69,6 +88,10 @@ export function DemoTrade({
     [lots, size] = useState("1"),
     [sl, stop] = useState(""),
     [tp, target] = useState("");
+  const [kind, method] = useState("Tutup"),
+    [limit, bid] = useState(""),
+    [trail, follow] = useState(""),
+    [backup, save] = useState("");
   async function load() {
     const a: Portfolio = await api("account");
     set(a);
@@ -76,6 +99,7 @@ export function DemoTrade({
   function error(e: unknown) {
     const text = e instanceof Error ? e.message : String(e);
     if (text === "Silakan masuk") {
+      save("");
       set(null);
       create(false);
     }
@@ -108,74 +132,24 @@ export function DemoTrade({
   }
   if (!account)
     return (
-      <section className="gate18">
-        <LockKeyhole size={30} />
-        <h1>Demo Trade</h1>
-        {setup === null ? (
-          <p>Memeriksa akun lokal…</p>
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const data = new FormData(e.currentTarget);
-              void act(async () => {
-                await api("login", {
-                  name: data.get("name"),
-                  password: data.get("password"),
-                  create: setup,
-                });
-                select("Portofolio");
-                await load();
-                create(false);
-              });
-            }}
-          >
-            <p>
-              {setup
-                ? "Buat akun pribadi di komputer ini. Saldo awal virtual Rp100.000.000."
-                : "Masuk untuk membuka portofolio virtual."}
-            </p>
-            <label>
-              Nama pengguna
-              <input
-                required
-                name="name"
-                autoComplete="username"
-                minLength={2}
-                maxLength={40}
-                pattern="[A-Za-z0-9_.\-]+"
-              />
-            </label>
-            <label>
-              Kata sandi lokal
-              <input
-                required
-                name="password"
-                type="password"
-                minLength={10}
-                maxLength={128}
-                autoComplete={setup ? "new-password" : "current-password"}
-              />
-            </label>
-            <p>
-              Minimal 10 karakter. Gunakan kata sandi khusus untuk simulasi ini.
-            </p>
-            <button className="primary" disabled={busy}>
-              {setup ? "Buat akun & masuk" : "Masuk"}
-            </button>
-          </form>
-        )}
-        {message && (
-          <p role="alert">
-            {message} <button onClick={check}>Periksa lagi</button>
-          </p>
-        )}
-      </section>
+      <Auth
+        key={String(setup)}
+        api={api}
+        setup={setup}
+        problem={message}
+        retry={check}
+        enter={async () => {
+          select("Portofolio");
+          note("");
+          await load();
+          create(false);
+        }}
+      />
     );
   const a = account,
     price = a.quotes[code],
     position = a.positions.find((x) => x.code === code);
-  const gross = price * Number(lots) * 100;
+  const gross = (kind === "Limit" ? Number(limit) : price) * Number(lots) * 100;
   const amount = Math.round(
     gross * (side === "Beli" ? 1.0015 * 1.001 : 0.9975 * 0.999),
   );
@@ -185,6 +159,9 @@ export function DemoTrade({
     0,
   );
   function choose(k: string, s: Side) {
+    method("Tutup");
+    bid("");
+    follow("");
     pick(k);
     order(s);
     size("1");
@@ -193,8 +170,19 @@ export function DemoTrade({
     select("Portofolio");
   }
   const levels = {
-    entry: position ? position.cost / (100 * position.lots) : price,
-    sl: Number(sl) || position?.sl || undefined,
+    entry:
+      kind === "Limit"
+        ? Number(limit)
+        : position
+          ? position.cost / (100 * position.lots)
+          : price,
+    sl:
+      Number(sl) ||
+      Math.max(
+        position?.sl || 0,
+        (position?.peak || 0) * (1 - (position?.trail || 100) / 100),
+      ) ||
+      undefined,
     tp: Number(tp) || position?.tp || undefined,
   };
   const p = a.paper;
@@ -205,18 +193,20 @@ export function DemoTrade({
           <Wallet size={21} /> Demo Trade
         </h1>
         <div className="tools">
-          {["Portofolio", "Riwayat", "Validasi 2027"].map((t) => (
-            <button
-              key={t}
-              className={tab === t ? "active" : ""}
-              onClick={() => {
-                select(t);
-                note("");
-              }}
-            >
-              {t}
-            </button>
-          ))}
+          {["Portofolio", "Pesanan", "Riwayat", "Validasi 2027", "Akun"].map(
+            (t) => (
+              <button
+                key={t}
+                className={tab === t ? "active" : ""}
+                onClick={() => {
+                  select(t);
+                  note("");
+                }}
+              >
+                {t}
+              </button>
+            ),
+          )}
           <button disabled={busy} onClick={() => act(load)}>
             Muat ulang
           </button>
@@ -225,6 +215,8 @@ export function DemoTrade({
             onClick={() =>
               act(async () => {
                 await api("logout", {});
+                save("");
+                choose("BBCA", "Beli");
                 set(null);
                 create(false);
               })
@@ -240,7 +232,33 @@ export function DemoTrade({
         sekuritas
       </p>
       {message && <p role="status">{message}</p>}
-      {tab === "Validasi 2027" ? (
+      {tab === "Akun" ? (
+        <section>
+          <h2>Keamanan akun · {a.name}</h2>
+          {backup ? (
+            <Backup value={backup} done={() => save("")} />
+          ) : (
+            <>
+              <p>
+                {a.hasRecovery
+                  ? "Jika kode lama hilang, buat kode baru. Kode sebelumnya akan berhenti berlaku."
+                  : "Buat kode pemulihan sekarang agar Anda bisa mengganti kata sandi jika lupa."}
+              </p>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  act(async () => {
+                    save((await api("recovery", {})).recovery);
+                    await load();
+                  })
+                }
+              >
+                Buat kode pemulihan
+              </button>
+            </>
+          )}
+        </section>
+      ) : tab === "Validasi 2027" ? (
         <>
           <section>
             <h2>Paper trading otomatis · empat strategi tetap</h2>
@@ -295,7 +313,7 @@ export function DemoTrade({
           <div className="stats">
             {[
               ["Total portofolio", valued ? rp(a.cash + value) : "—"],
-              ["Kas tersedia", rp(a.cash)],
+              ["Kas tersedia", rp(a.cash - a.reserved)],
               ["Nilai saham", valued ? rp(value) : "—"],
               [
                 "Laba / rugi total",
@@ -308,7 +326,73 @@ export function DemoTrade({
               </section>
             ))}
           </div>
-          {tab === "Riwayat" ? (
+          {tab === "Pesanan" ? (
+            <section>
+              <h2>Pesanan limit</h2>
+              <p>
+                Pesanan diproses memakai data harian yang tersedia setelah
+                penutupan. Jika batas rugi atau target untung tercapai, terminal
+                menjual seluruh posisi dan membatalkan pesanan lain untuk kode
+                yang sama.
+              </p>
+              <p>
+                Kas yang disisihkan {rp(a.reserved)}. Pesanan tetap aktif sampai
+                terisi atau Anda batalkan.
+              </p>
+              {!a.limits.length ? (
+                <p>Belum ada pesanan limit.</p>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      {[
+                        "Kode",
+                        "Aksi",
+                        "Lot",
+                        "Harga limit",
+                        "Mulai",
+                        "Status",
+                        "Harga terisi",
+                        "",
+                      ].map((k) => (
+                        <th key={k}>{k}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {a.limits.map((x) => (
+                      <tr key={x.id}>
+                        <td>{x.code}</td>
+                        <td>{x.side}</td>
+                        <td>{x.lots}</td>
+                        <td>{rp(x.price)}</td>
+                        <td>{day(x.start)}</td>
+                        <td>
+                          {x.status} {x.session ? day(x.session) : ""}
+                        </td>
+                        <td>{x.filled ? rp(x.filled) : "—"}</td>
+                        <td>
+                          {x.status === "Menunggu" && (
+                            <button
+                              disabled={busy}
+                              onClick={() =>
+                                act(async () => {
+                                  await api("cancel", { id: x.id });
+                                  await load();
+                                })
+                              }
+                            >
+                              Batalkan
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </section>
+          ) : tab === "Riwayat" ? (
             <section>
               <h2>100 transaksi terakhir</h2>
               <table>
@@ -338,7 +422,9 @@ export function DemoTrade({
                       </td>
                       <td>{day(t.session)}</td>
                       <td>{t.code}</td>
-                      <td>{t.side}</td>
+                      <td>
+                        {t.side} · {t.reason || "Harga tutup"}
+                      </td>
                       <td>{t.lots}</td>
                       <td>{num(t.price)}</td>
                       <td>{rp(t.amount)}</td>
@@ -351,19 +437,51 @@ export function DemoTrade({
             </section>
           ) : (
             <>
+              {!a.hasRecovery && (
+                <p role="status">
+                  Belum punya kode untuk memulihkan kata sandi?{" "}
+                  <button onClick={() => select("Akun")}>
+                    Buat kode di Akun
+                  </button>
+                </p>
+              )}
               <div className="ticket18">
+                <div>
+                  <section>
+                    <h2>
+                      {code} · {price ? rp(price) : "Harga tidak tersedia"}
+                    </h2>
+                    {price && chart(code, levels)}
+                    <small>
+                      Entry menunjukkan biaya rata-rata posisi atau harga acuan
+                      sebelum membeli. Garis mengikuti isian Anda. Batas
+                      otomatis berlaku setelah disimpan.
+                    </small>
+                  </section>
+                  <Equity curve={a.curve} initial={a.initial} />
+                  <details className="legend18">
+                    <summary>Kapan saham saya dijual otomatis?</summary>
+                    <p>
+                      SL menjual saham saat harga turun ke batas rugi. TP
+                      menjual saat harga mencapai target untung. Trailing stop
+                      menaikkan batas jual saat harga tutup membuat rekor baru
+                      sejak diaktifkan.
+                    </p>
+                    <p>
+                      Jika harga pembukaan sudah melewati batas, simulasi
+                      memakai harga buka. Jika batas rugi dan target tersentuh
+                      pada hari yang sama dan urutannya tidak diketahui,
+                      simulasi memakai batas rugi. Hari tanpa data transaksi
+                      dilewati.
+                    </p>
+                  </details>
+                </div>
                 <section>
                   <h2>
-                    {code} · {price ? rp(price) : "Harga tidak tersedia"}
+                    {kind === "Atur"
+                      ? "Jual otomatis · " + code
+                      : "Order virtual"}
                   </h2>
-                  {price && chart(code, levels)}
-                  <small>
-                    Entry menunjukkan biaya rata-rata posisi atau harga acuan
-                    sebelum membeli. SL dan TP hanya penanda manual.
-                  </small>
-                </section>
-                <section>
-                  <h2>Order virtual</h2>
                   <div className="tools">
                     {(["Beli", "Jual"] as const).map((x) => (
                       <button
@@ -379,7 +497,23 @@ export function DemoTrade({
                     onSubmit={(e) => {
                       e.preventDefault();
                       void act(async () => {
+                        if (kind === "Atur") {
+                          await api("protect", {
+                            code,
+                            sl: Number(sl) || null,
+                            tp: Number(tp) || null,
+                            trail: Number(trail) || null,
+                          });
+                          await load();
+                          note(
+                            "Pengaturan jual otomatis disimpan untuk " + code,
+                          );
+                          choose(code, "Beli");
+                          return;
+                        }
                         const result = await api("order", {
+                          limit: kind === "Limit" ? Number(limit) : null,
+                          trail: Number(trail) || null,
                           code,
                           side,
                           lots: Number(lots),
@@ -391,14 +525,19 @@ export function DemoTrade({
                         });
                         await load();
                         note(
-                          side +
-                            " " +
-                            code +
-                            " · " +
-                            lots +
-                            " lot · " +
-                            rp(result.amount),
+                          result.pending
+                            ? "Pesanan limit disimpan. Lihat menu Pesanan."
+                            : side +
+                                " " +
+                                code +
+                                " · " +
+                                lots +
+                                " lot · " +
+                                rp(result.amount),
                         );
+                        method("Tutup");
+                        follow("");
+                        bid("");
                         size("1");
                         stop("");
                         target("");
@@ -422,56 +561,133 @@ export function DemoTrade({
                         <option key={k}>{k}</option>
                       ))}
                     </datalist>
-                    <label>
-                      Lot · dimiliki {position?.lots ?? 0}
-                      <input
-                        type="number"
-                        required
-                        min="1"
-                        max="1000000"
-                        value={lots}
-                        onChange={(e) => size(e.target.value)}
-                      />
-                    </label>
+                    {kind !== "Atur" && (
+                      <>
+                        <label>
+                          Cara transaksi
+                          <select
+                            value={kind}
+                            onChange={(e) => method(e.target.value)}
+                          >
+                            <option value="Tutup">
+                              Langsung pada harga tutup
+                            </option>
+                            <option value="Limit">
+                              Tunggu harga pilihan (limit)
+                            </option>
+                          </select>
+                        </label>
+                        {kind === "Limit" && (
+                          <label>
+                            Harga limit (Rp)
+                            <input
+                              type="number"
+                              required
+                              min="1"
+                              max="1000000000"
+                              value={limit}
+                              onChange={(e) => bid(e.target.value)}
+                            />
+                            <small>
+                              {side === "Beli"
+                                ? "Beli pada harga ini atau lebih rendah."
+                                : "Jual pada harga ini atau lebih tinggi."}
+                            </small>
+                          </label>
+                        )}
+                        <label>
+                          Lot · dimiliki {position?.lots ?? 0}
+                          <input
+                            type="number"
+                            required
+                            min="1"
+                            max="1000000"
+                            value={lots}
+                            onChange={(e) => size(e.target.value)}
+                          />
+                        </label>
+                      </>
+                    )}
                     {side === "Beli" && (
                       <div className="paper18">
                         <label>
-                          SL
+                          Batas rugi (SL)
                           <input
                             type="number"
                             min="1"
+                            step="any"
                             value={sl}
                             onChange={(e) => stop(e.target.value)}
                           />
                         </label>
                         <label>
-                          TP
+                          Target (TP)
                           <input
                             type="number"
                             min="1"
+                            step="any"
                             value={tp}
                             onChange={(e) => target(e.target.value)}
                           />
                         </label>
                       </div>
                     )}
-                    <p>
-                      Fee {side === "Beli" ? "0,15" : "0,25"}% + slippage 0,10%
-                    </p>
-                    <h2>{price ? rp(amount) : "—"}</h2>
+                    {side === "Beli" && (
+                      <>
+                        <label>
+                          Trailing stop (%)
+                          <input
+                            type="number"
+                            step=".01"
+                            min=".01"
+                            max="99.99"
+                            value={trail}
+                            onChange={(e) => follow(e.target.value)}
+                            placeholder="Opsional"
+                          />
+                        </label>
+                        <small>
+                          Contoh 5% berarti jual jika harga turun 5% dari harga
+                          tutup tertinggi sejak diaktifkan. Berlaku untuk
+                          seluruh posisi.{" "}
+                          {kind === "Atur"
+                            ? "Kosongkan semua untuk menonaktifkan. Menyimpan akan memulai ulang acuan."
+                            : "Isian baru mengganti aturan lama saat pembelian terjadi."}
+                        </small>
+                      </>
+                    )}
+                    {kind !== "Atur" && (
+                      <>
+                        <p>
+                          Fee {side === "Beli" ? "0,15" : "0,25"}% + slippage
+                          0,10%
+                        </p>
+                        <h2>{price && amount ? rp(amount) : "—"}</h2>
+                      </>
+                    )}
                     <button
                       className="primary"
                       disabled={
                         busy || !price || !a.session || Number(lots) < 1
                       }
                     >
-                      {side} virtual
+                      {kind === "Atur"
+                        ? "Simpan jual otomatis"
+                        : kind === "Limit"
+                          ? "Pasang limit " + side.toLowerCase()
+                          : side + " virtual"}
                     </button>
                   </form>
                 </section>
               </div>
               <section>
                 <h2>Posisi terbuka</h2>
+                <p>
+                  Harga diperiksa setelah bursa tutup. Pesanan sebelum pukul
+                  09.00 WIB dapat berlaku hari itu. Setelahnya mulai sesi
+                  berikutnya. Untuk pembelian limit, jual otomatis mulai sesi
+                  setelah pembelian.
+                </p>
                 {!a.positions.length ? (
                   <p>
                     Belum ada posisi. Beli saham dengan saldo virtual untuk
@@ -490,6 +706,7 @@ export function DemoTrade({
                           "Laba / rugi",
                           "SL",
                           "TP",
+                          "Jual otomatis",
                           "",
                         ].map((k) => (
                           <th key={k}>{k}</th>
@@ -513,6 +730,31 @@ export function DemoTrade({
                             <td>{v ? pl(v - x.cost) : "—"}</td>
                             <td>{x.sl ?? "—"}</td>
                             <td>{x.tp ?? "—"}</td>
+                            <td>
+                              {x.active
+                                ? "Mulai " + day(x.active)
+                                : "Tidak aktif"}{" "}
+                              {x.trail
+                                ? " · " +
+                                  x.trail +
+                                  "% · batas " +
+                                  num(x.peak! * (1 - x.trail / 100))
+                                : ""}{" "}
+                              <button
+                                onClick={() => {
+                                  choose(x.code, "Beli");
+                                  method("Atur");
+                                  stop(String(x.sl ?? ""));
+                                  target(String(x.tp ?? ""));
+                                  follow(String(x.trail ?? ""));
+                                  document
+                                    .querySelector(".ticket18")
+                                    ?.scrollIntoView();
+                                }}
+                              >
+                                Atur
+                              </button>
+                            </td>
                             <td>
                               <button onClick={() => choose(x.code, "Jual")}>
                                 Jual

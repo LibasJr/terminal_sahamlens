@@ -940,3 +940,44 @@ nav button:last-child {
 .legend18[open]{background:#111c29;padding:10px 14px;border:1px solid #273847;border-radius:6px}
 .legend18 b{color:#e2f0fc}
 .setup.low18{color:#ff9291;border-color:#873b4a;background:#361f29}.setup.low18,.setup.detected{white-space:normal;display:inline-block}
+.auth19{display:grid;grid-template-columns:.95fr 1.05fr;max-width:926px;margin:clamp(22px,6vh,70px) auto;border:1px solid #293f55;border-radius:20px;overflow:hidden;background:#101b28;box-shadow:0 18px 58px #0003}
+.auth19 aside,.access19{padding:clamp(26px,3.6vw,56px);display:flex;flex-direction:column;justify-content:center;min-width:0}
+.auth19 aside{background:radial-gradient(ellipse at bottom left,#0c4956,transparent 68%),linear-gradient(130deg,#15354e,#0e2539);border-right:1px solid #26445a}
+.auth19 .brand19,.auth19 li{display:flex;align-items:center;gap:13px}
+.auth19 .brand19{font-size:17px;font-weight:700;color:#72daff;margin-bottom:42px}
+.auth19 h1{font-size:27px;line-height:1.24;letter-spacing:-.6px;margin:0 0 10px}
+.auth19 aside h1{font-size:clamp(26px,2.25vw,36px);color:#f4fbff}
+.auth19 p,.backup19 p{font-size:15px;color:#adc3d6;line-height:1.55;margin:0 0 19px}
+.auth19 ul{list-style:none;padding:0;margin:16px 0 0}
+.auth19 li{margin-top:16px;font-size:15px;color:#d7eef6}
+.auth19 li svg{color:#67e4cd;width:19px}
+.tabs19{display:flex;background:#081421;border:1px solid #23374a;border-radius:11px;padding:4px;margin-bottom:26px}
+.tabs19 button,.auth19 .link19,.field19 button{background:transparent;border:0;justify-content:center;color:#b1c7d7}
+.tabs19 button{width:50%;font-weight:600;border-radius:8px;padding:10px}
+.tabs19 button[aria-pressed=true]{color:#fff;background:#204660}
+.auth19 label{display:block;font-size:14px;font-weight:500;margin-bottom:16px}
+.field19{border-radius:9px;background:#0b1521;border:1px solid #34495f;display:flex;align-items:center;padding:0 12px;gap:10px;margin-top:7px}
+.field19:focus-within{border-color:#36c8ff;box-shadow:0 0 0 3px #00aeff21}
+.field19 svg{width:18px;color:#91adc6;flex-shrink:0}
+.field19 input{border:0;outline:0;padding:14px 0;background:none;width:100%;text-align:left;font-size:15px;min-width:0;box-shadow:none}
+.field19 button{padding:4px}
+.auth19 .link19{display:block;margin:-4px 0 12px auto;padding:5px 0;color:#58d0ff;font-size:14px}
+.auth19 .primary,.backup19 .primary{display:flex;width:100%;align-items:center;justify-content:center;padding:13px;border-radius:9px;font-size:15px;font-weight:700;margin:10px 0;gap:10px}
+.auth19 .primary svg,.backup19 button svg{width:17px;height:17px}
+.auth19 [role=alert]{margin-top:12px;color:#ffaf97}
+.backup19{max-width:440px}
+.backup19 code{display:block;background:#081421;padding:14px;overflow-wrap:anywhere;margin:12px 0;font-size:16px;user-select:all}
+.ticket18 select{max-width:100%;padding:10px}
+.equity19{margin-top:12px}
+.equity19 h2,.axis19{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.equity19 h2 span{font-weight:500;font-size:13px;color:#70dffc}
+.equity19 svg{width:100%;display:block;cursor:crosshair}
+.axis19{margin-bottom:10px}
+@media(max-width:900px){.auth19{grid-template-columns:1fr;max-width:480px;margin:14px auto}.auth19 aside{padding:20px 26px}.auth19 .brand19{margin:0}.auth19 aside h1,.auth19 aside p,.auth19 ul{display:none}}
+.ticket18 label{grid-template-columns:minmax(0,1fr);justify-content:stretch}
+.ticket18 label input[type=number],.ticket18 label select{width:100%;text-align:left}
+.ticket18 small,.equity19 small{background:none;border:0;display:block;padding:0;line-height:1.55;white-space:normal;font-size:12px}
+.ticket18>div{min-width:0}
+.session19{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px;margin:16px 0}
+.session19 div{color:#a3bbd2;border-left:2px solid #235574;padding:4px 12px;font-size:14px}
+.session19 b{display:block;font-size:18px;color:#edf6ff;font-variant-numeric:tabular-nums;margin-top:6px}

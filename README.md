@@ -1,10 +1,26 @@
-# SahamLens 0.18
+# SahamLens 0.19
+
+## Mulai Demo Trade
+
+Buka /?virtual=1. Untuk komputer baru pilih **Daftar**, isi nama pengguna dan kata sandi minimal 10 karakter. Gunakan ikon mata untuk memeriksa isian. Simpan kode pemulihan di tempat pribadi. Satu akun lokal per database. Saldo awal akun baru Rp100.000.000 virtual. Saldo dan posisi lama tetap digunakan setelah pembaruan.
+
+Akun lama perlu membuat kode melalui **Akun → Buat kode pemulihan** saat masih bisa masuk. Jika lupa, pilih **Lupa kata sandi?**, isi nama pengguna, kode dan kata sandi baru. Setelah berhasil, semua sesi lama berakhir. Simpan kode pengganti. Pemulihan hanya tersedia jika Anda memiliki kode yang masih berlaku. Tidak ada email atau akun sekuritas yang terhubung.
+
+## Pesanan dan grafik
+
+- Pilih **Tunggu harga pilihan (limit)** untuk membeli di harga pilihan atau lebih rendah, atau menjual di harga pilihan atau lebih tinggi. Kas untuk membeli dan lot untuk menjual disisihkan. Lihat atau batalkan di **Pesanan**. Harga tutup langsung tetap tersedia.
+- Di **Posisi terbuka → Atur**, isi batas rugi, target atau trailing stop. Simpan untuk mulai memantau seluruh posisi. Kosongkan semua dan simpan untuk mematikan. Posisi v0.18 tetap manual sampai Anda mengaktifkan aturan. Pembelian dengan aturan baru memperbarui perlindungan seluruh posisi saat terisi.
+- Sebelum pukul 09.00 WIB pesanan bisa mulai hari itu. Setelahnya pesanan berlaku mulai sesi berikutnya. Server mengecek sinkronisasi Yahoo setelah pukul 17.00 WIB pada hari kerja. Jika server mati, sinkronkan riwayat ketika kembali. Setelah pembelian limit, batas otomatis aktif paling cepat sesi berikutnya. Harga menyentuh batas dianggap cukup untuk mengisi seluruh order. Jika melewati batas saat buka, pakai harga buka. Tidak ada simulasi antrean. Hari tanpa candle valid dilewati.
+- Trailing stop dihitung dari harga acuan awal dan penutupan tertinggi berikutnya. Batas hanya naik, efektif sesi berikutnya. Bila batas rugi dan target tersentuh dan urutannya tidak diketahui, batas rugi didahulukan. Jual otomatis menutup seluruh posisi dan membatalkan pesanan lain pada kode itu. Riwayat memuat alasan eksekusi.
+- Grafik menghitung kas dan nilai pasar saham mulai saat fitur aktif. Satu titik terakhir per sesi, dibandingkan dengan modal awal. Tidak ada rekonstruksi transaksi lama. Grafik Teknikal kini memakai satu chart untuk semua rentang waktu dan ringkasan sesi di bawahnya.
+
+## SahamLens 0.18
 
 ## Demo Trade
 
 Jalankan server di 127.0.0.1, lalu buka menu **Demo Trade** atau /?virtual=1. Pada penggunaan pertama, buat satu akun lokal dengan kata sandi khusus minimal 10 karakter. Akun langsung masuk setelah dibuat. Sesi berlaku delapan jam dan login baru menggantikan sesi sebelumnya. Tombol Keluar menutup sesi. Data akun, posisi, jurnal dan hasil strategi disimpan dalam .local/market.sqlite3. Jangan publikasikan database. Login melindungi menu dan API virtual di komputer lokal. Pengguna yang bisa membaca berkas SQLite tetap dapat mengakses data di dalamnya.
 
-Saldo awal Rp100.000.000 virtual. Beli atau jual dalam lot berisi 100 saham. Harga acuan adalah penutupan Yahoo terakhir yang tersedia untuk sesi IHSG tersebut. Lihat tanggalnya sebelum transaksi. Harga yang berubah atau tidak tersedia membuat order ditolak. Simulasi langsung mencatat transaksi tanpa mengirim order ke broker. Fee simulasi beli 0,15%, jual 0,25%, ditambah slippage 0,10% per sisi. Biaya masuk termasuk dalam harga rata-rata. Nilai posisi terbuka memakai harga penutupan sebelum biaya jual. SL dan TP manual hanya penanda visual. Riwayat menampilkan 100 transaksi terakhir.
+Saldo awal Rp100.000.000 virtual. Beli atau jual dalam lot berisi 100 saham. Harga acuan adalah penutupan Yahoo terakhir yang tersedia untuk sesi IHSG tersebut. Lihat tanggalnya sebelum transaksi. Harga yang berubah atau tidak tersedia membuat order ditolak. Simulasi langsung mencatat transaksi tanpa mengirim order ke broker. Fee simulasi beli 0,15%, jual 0,25%, ditambah slippage 0,10% per sisi. Biaya masuk termasuk dalam harga rata-rata. Nilai posisi terbuka memakai harga penutupan sebelum biaya jual. Pada versi 0.18, SL dan TP manual hanya penanda visual. Riwayat menampilkan 100 transaksi terakhir.
 
 ## Validasi 2027
 
