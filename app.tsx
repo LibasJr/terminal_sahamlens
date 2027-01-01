@@ -103,7 +103,7 @@ function demo(i: number): Bar[] {
 }
 const sample: Market = Object.fromEntries(codes.map((c, i) => [c, demo(i)])),
   index = demo(10);
-import { analyze, triggers } from "./engine";
+import { analyze, triggers, trend } from "./engine";
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 function Plot({
   data,
@@ -315,7 +315,28 @@ function Planner({
     </section>
   );
 }
+import { Library } from "./Library";
 function App() {
+  const [history, records] = state<Market | null>(null),
+    [origin, source] = state("CSV"),
+    [tape, ticks] = state<Record<string, { price: number; time: number }>>({});
+  function fromDB(src: string, data: Market) {
+    stop();
+    source(src);
+    records(data);
+    setMarket(
+      Object.fromEntries(
+        Object.entries(data).map(([k, v]) => [
+          k,
+          v.filter(
+            (b) =>
+              Math.floor(b.time / 86400) === Math.floor(v.at(-1)!.time / 86400),
+          ),
+        ]),
+      ),
+    );
+    open(6, Object.keys(data)[0]);
+  }
   const [market, setMarket] = state(sample),
     [page, go] = state(location.search === "?scanner=1" ? 1 : 0),
     [code, pick] = state("BBCA"),
@@ -357,7 +378,8 @@ function App() {
   >({});
   const [elapsed, seconds] = state(0),
     [errors, setErrors] = state<Record<string, string>>({});
-  const full = feed === "*";
+  const full = feed === "*",
+    live = feed === "@";
   const total = Object.keys(directory).length;
   async function begin() {
     try {
@@ -377,6 +399,9 @@ function App() {
     }
   }
   function stop() {
+    records(null);
+    ticks({});
+    source("CSV");
     archive({});
     seconds(0);
     setErrors({});
@@ -403,12 +428,24 @@ function App() {
     async function poll() {
       try {
         const res = await fetch(
-          "/api/market?symbols=" + encodeURIComponent(feed),
+          live
+            ? "/api/stream"
+            : "/api/market?symbols=" + encodeURIComponent(feed),
           { signal: controller.signal, cache: "no-store" },
         );
         const data = await res.json();
         if (!res.ok) throw Error(data.detail);
         if (controller.signal.aborted) return;
+        if (live) {
+          ticks(data.quotes);
+          if (data.status !== "Terhubung") throw Error(data.status);
+          if (!Object.keys(data.stocks).length) {
+            warn("");
+            return;
+          }
+          data.index = [];
+          data.errors = {};
+        }
         archive(data.daily || {});
         setErrors(data.errors || {});
         if (!Object.keys(data.stocks).length) {
@@ -424,7 +461,8 @@ function App() {
       } catch (e) {
         if (!controller.signal.aborted) warn(String(e));
       }
-      if (!controller.signal.aborted) timer = window.setTimeout(poll, 60000);
+      if (!controller.signal.aborted)
+        timer = window.setTimeout(poll, live ? 2000 : 60000);
     }
     poll();
     const clockTimer = setInterval(() => tickTime(Date.now() / 1000), 10000);
@@ -500,7 +538,7 @@ function App() {
     }
     msg("");
     warn("");
-    if (full) stop();
+    if (full || live || history) stop();
     start(symbols);
     open(0, symbols.split(",")[0]);
   }
@@ -678,6 +716,17 @@ function App() {
       </table>
     );
   }
+  const indicator = trend(s.b);
+  const stockbitLink = (
+    <a
+      className="broker"
+      href={"https://stockbit.com/symbol/" + s.code.toLowerCase()}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Buka {s.code} di Stockbit <ExternalLink size={15} />
+    </a>
+  );
   const title = (
     <h1>
       <b>{s.code}</b>　{fmt(s.p)}　{delta(s.d)}
@@ -700,8 +749,7 @@ function App() {
         data = await res.json();
       if (!res.ok) throw Error(data.detail);
       stop();
-      setMarket(data);
-      open(0, Object.keys(data)[0]);
+      fromDB("CSV", data);
       msg("");
     } catch (e) {
       msg(String(e));
@@ -711,7 +759,13 @@ function App() {
     <>
       <header>
         <strong>
-          <i>ϟ</i> SahamLens
+          <svg viewBox="0 0 40 48" width="39" height="44" aria-hidden="true">
+            <path
+              fill="#0de7ed"
+              d="M36 5 15 19l17 8v7L9 48 0 43l22-13-17-8v-7L28 1z"
+            />
+          </svg>{" "}
+          SahamLens
         </strong>
         <input
           ref={search}
@@ -732,7 +786,13 @@ function App() {
         </datalist>
         <mark>
           <FlaskConical size={17} />
-          {feed ? "YAHOO · 1m" : sim ? "SIMULASI" : "CSV HISTORIS"}
+          {live
+            ? "INVEZGO"
+            : feed
+              ? "YAHOO · 1m"
+              : sim
+                ? "SIMULASI"
+                : origin + " HISTORIS"}
         </mark>
         {feed && !online ? "Menunggu" : clock(s.z.time) + " WIB"}{" "}
         <button className="source" onClick={() => open(7)}>
@@ -813,13 +873,15 @@ function App() {
         {issue && !feed && <p>{issue}</p>}
         {feed && (
           <div className="notice">
-            {issue
-              ? issue + " • Pembaruan gagal"
-              : online
-                ? full
-                  ? "Yahoo Finance · Snapshot per kelompok"
-                  : "Yahoo Finance • Cek tiap 60 detik • Latensi tidak terverifikasi"
-                : "Mengambil data Yahoo Finance…"}
+            {live
+              ? issue || "Invezgo · transaksi RG · candle lengkap 1m"
+              : issue
+                ? issue + " • Pembaruan gagal"
+                : online
+                  ? full
+                    ? "Yahoo Finance · Snapshot per kelompok"
+                    : "Yahoo Finance • Cek tiap 60 detik • Latensi tidak terverifikasi"
+                  : "Mengambil data Yahoo Finance…"}
             {online && (
               <>
                 {" · "}
@@ -861,6 +923,20 @@ function App() {
               </tbody>
             </table>
           </details>
+        )}
+        {live && (
+          <div className="tools">
+            {Object.entries(tape).map(([k, v]) => (
+              <button
+                key={k}
+                disabled={!online || !market[k]}
+                onClick={() => open(3, k)}
+              >
+                {k} <b>{fmt(v.price)}</b>{" "}
+                {new Date(v.time * 1000).toISOString().slice(11, 19)} WIB
+              </button>
+            ))}
+          </div>
         )}
         {feed && !online && page !== 5 && page !== 7 ? (
           <section>
@@ -1201,6 +1277,19 @@ function App() {
                       <span>Grafik · WIB</span>
                     </div>
                     <Plot data={s.b} step={preview} />
+                    {s.b.length >= 21 && (
+                      <div className="indicator">
+                        <span>
+                          EMA 9 <b>{fmt(indicator.fast)}</b>
+                        </span>
+                        <span>
+                          EMA 21 <b>{fmt(indicator.slow)}</b>
+                        </span>
+                        <span>
+                          RSI 14 <b>{fmt(indicator.rsi)}</b>
+                        </span>
+                      </div>
+                    )}
                     <h2>
                       Sinyal 1m　<small>{clock(s.z.time)} WIB</small>
                     </h2>
@@ -1224,6 +1313,7 @@ function App() {
                     <button className="primary" onClick={() => open(3, s.code)}>
                       <ExternalLink size={18} /> Buka Workspace
                     </button>
+                    {stockbitLink}
                   </section>
                 )}
               </div>
@@ -1231,6 +1321,7 @@ function App() {
             {page === 3 && (
               <>
                 {title}
+                {stockbitLink}
                 <div className="grid work">
                   <section>
                     <div className="tools">
@@ -1261,10 +1352,10 @@ function App() {
                     save={(line) => {
                       const a = [
                         (online
-                          ? "Yahoo " + stamp(s.z)
+                          ? (live ? "Invezgo " : "Yahoo ") + stamp(s.z)
                           : sim
                             ? "Simulasi"
-                            : "CSV") +
+                            : origin) +
                           " · " +
                           line,
                         ...plans,
@@ -1349,9 +1440,9 @@ function App() {
         )}{" "}
         {page === 6 && (!feed || online) && (
           <Lab
-            key={feed + String(sim) + String(cursor)}
+            key={feed + String(sim) + String(cursor) + origin}
             initial={s.code}
-            market={market}
+            market={history || market}
             running={running}
             blocked={
               new Set(
@@ -1365,6 +1456,16 @@ function App() {
         {page === 7 && (
           <section>
             <h1>Pengaturan · Data</h1>
+            {!local && (
+              <Library
+                load={fromDB}
+                live={() => {
+                  stop();
+                  start("@");
+                  open(1);
+                }}
+              />
+            )}
             <h2>Yahoo Finance · Bursa Indonesia</h2>
             <p>
               Harga penutupan candle 1 menit. Bisa tertunda. Simbol IHSG
@@ -1425,8 +1526,11 @@ function App() {
           {sim
             ? "Data simulasi"
             : online
-              ? "Yahoo Finance • estimasi dari candle 1 menit"
-              : "CSV • " +
+              ? live
+                ? "Invezgo • transaksi RG"
+                : "Yahoo Finance • estimasi dari candle 1 menit"
+              : origin +
+                " • " +
                 new Date(s.z.time * 1000).toISOString().slice(0, 10)}{" "}
           · Perubahan sejak pembukaan data · Tanpa koneksi broker ·{" "}
           <a href="https://www.tradingview.com/">

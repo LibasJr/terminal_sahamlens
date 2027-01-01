@@ -96,15 +96,53 @@ export type Trade = {
   exit: number;
   net: number;
 };
+export const variants = ["Dasar", "EMA 9 > 21", "RSI 14 · 50–70", "EMA + RSI"];
+export function trend(bars: Candle[]) {
+  let fast = bars[0].close,
+    slow = fast,
+    gain = 0,
+    loss = 0;
+  for (let i = 1; i < bars.length; i++) {
+    const price = bars[i].close,
+      d = price - bars[i - 1].close;
+    fast += ((price - fast) * 2) / 10;
+    slow += ((price - slow) * 2) / 22;
+    gain = (i <= 14 ? gain : (gain * 13) / 14) + Math.max(d, 0) / 14;
+    loss = (i <= 14 ? loss : (loss * 13) / 14) + Math.max(-d, 0) / 14;
+  }
+  const rsi = gain + loss ? (100 * gain) / (gain + loss) : 50;
+  return { fast, slow, rsi };
+}
+export function sessions(bars: Candle[]) {
+  const days = new Map<number, Candle[]>();
+  for (const b of bars) {
+    const k = Math.floor(b.time / 86400);
+    if (!days.has(k)) days.set(k, []);
+    days.get(k)!.push(b);
+  }
+  return [...days.values()];
+}
 export function backtest(
   code: string,
   bars: Candle[],
   strategy: string,
   hold: number,
   cost: number,
-) {
+  variant = 0,
+  stockbit = false,
+): { trades: Trade[]; gaps: number } {
   if (!Number.isInteger(hold) || hold < 1 || !Number.isFinite(cost) || cost < 0)
     throw Error("Parameter tidak valid");
+  const days = sessions(bars);
+  if (days.length > 1) {
+    const runs = days.map((day) =>
+      backtest(code, day, strategy, hold, cost, variant, stockbit),
+    );
+    return {
+      trades: runs.flatMap((r) => r.trades),
+      gaps: runs.reduce((s, r) => s + r.gaps, 0),
+    };
+  }
   const trades: Trade[] = [];
   let gaps = 0;
   for (let i = 20; i + hold < bars.length; i++) {
@@ -116,6 +154,11 @@ export function backtest(
       (strategy !== "Semua" && setup !== strategy)
     )
       continue;
+    if (variant) {
+      const { fast, slow, rsi } = trend(bars.slice(0, i + 1));
+      if (variant & 1 && fast <= slow) continue;
+      if (variant & 2 && (rsi < 50 || rsi > 70)) continue;
+    }
     const buy = bars[i + 1],
       sell = bars[i + hold];
     if (
@@ -135,7 +178,15 @@ export function backtest(
       exitTime: sell.time,
       entry: buy.open,
       exit: sell.close,
-      net: 100 * (sell.close / buy.open - 1) - cost / 100,
+      net: Number(
+        (
+          100 *
+            ((sell.close * (stockbit ? 0.9975 : 1)) /
+              (buy.open * (stockbit ? 1.0015 : 1)) -
+              1) -
+          cost / 100
+        ).toFixed(9),
+      ),
     });
     i += hold - 1;
   }

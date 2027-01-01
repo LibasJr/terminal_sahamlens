@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { backtest, triggers, type Candle, type Trade } from "./engine";
+import {
+  variants,
+  sessions,
+  backtest,
+  triggers,
+  type Candle,
+  type Trade,
+} from "./engine";
 const pct = (n: number) =>
   n.toLocaleString("id-ID", {
     minimumFractionDigits: 2,
@@ -20,14 +27,20 @@ export function Lab({
   const [scope, pick] = useState(initial),
     [strategy, select] = useState("Semua"),
     [hold, change] = useState(5),
-    [cost, fee] = useState("40");
+    [cost, fee] = useState("0"),
+    [stockbit, broker] = useState(true);
   const [result, set] = useState<{
+    comparison: Trade[][];
+    days: number;
     trades: Trade[];
     gaps: number;
     count: number;
     excluded: number;
   } | null>(null);
+  const [variant, choose] = useState(0);
   function run() {
+    const dates = new Set<number>();
+    const comparison = variants.map(() => [] as Trade[]);
     const trades: Trade[] = [];
     let gaps = 0,
       count = 0,
@@ -38,12 +51,24 @@ export function Lab({
         excluded++;
         continue;
       }
-      const r = backtest(code, b, strategy, hold, +cost);
+      const usable = sessions(b).filter((day) => day.length >= 21 + hold);
+      if (!usable.length) {
+        excluded++;
+        continue;
+      }
+      usable.forEach((day) => dates.add(Math.floor(day[0].time / 86400)));
+      const runs = variants.map((_, i) =>
+        backtest(code, b, strategy, hold, +cost, i, stockbit),
+      );
+      runs.forEach((r, i) => comparison[i].push(...r.trades));
+      const r = runs[variant];
       trades.push(...r.trades);
       gaps += r.gaps;
       count++;
     }
     set({
+      comparison,
+      days: dates.size,
       trades: trades.sort((a, b) => b.time - a.time),
       gaps,
       count,
@@ -95,8 +120,27 @@ export function Lab({
               </option>
             ))}
           </select>
+          <select
+            aria-label="Filter indikator"
+            value={variant}
+            onChange={(e) => choose(+e.target.value)}
+          >
+            {variants.map((x, i) => (
+              <option key={i} value={i}>
+                {x}
+              </option>
+            ))}
+          </select>
           <label>
-            Biaya total (bps){" "}
+            <input
+              type="checkbox"
+              checked={stockbit}
+              onChange={(e) => broker(e.target.checked)}
+            />
+            Stockbit
+          </label>
+          <label>
+            {stockbit ? "Tambahan" : "Total biaya"} (bps){" "}
             <input
               style={{ width: 94 }}
               type="number"
@@ -122,14 +166,22 @@ export function Lab({
         </div>
         {running
           ? "Jeda pemindaian untuk menguji data yang sudah dimuat."
-          : "Beli simulasi pada pembukaan menit berikutnya, jual saat menit terakhir periode tahan ditutup. Biaya contoh 40 bps = 0,40% untuk beli dan jual termasuk selisih eksekusi."}
+          : "Beli simulasi pada pembukaan menit berikutnya, jual saat menit terakhir periode tahan ditutup. "}
+        <p>
+          {stockbit
+            ? "Stockbit · beli 0,15% · jual 0,25%. Tambahkan slippage dalam bps. Meterai dan biaya data tidak dihitung."
+            : "Isi biaya total beli, jual dan slippage dalam bps."}
+        </p>
       </section>
       {result && (
         <>
           <div className="stats">
             {["Transaksi", "Win rate", "Rata-rata bersih", "Profit factor"].map(
               (k, i) => (
-                <section key={k}>
+                <section
+                  key={k}
+                  className={i === 2 && sum(trades) < 0 ? "lossMetric" : ""}
+                >
                   {k}
                   <h1>
                     {
@@ -193,6 +245,38 @@ export function Lab({
               {!n && <p>Tidak ada transaksi yang memenuhi syarat.</p>}
             </section>
             <section>
+              <h2>Perbandingan · {result.days} sesi</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Filter</th>
+                    <th>Jumlah</th>
+                    <th>Win rate</th>
+                    <th>Bersih / trade</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.comparison.map((a, i) => (
+                    <tr key={i} className={i === variant ? "active" : ""}>
+                      <td>{variants[i]}</td>
+                      <td>{a.length}</td>
+                      <td>
+                        {a.length
+                          ? pct(
+                              (100 * a.filter((t) => t.net > 0).length) /
+                                a.length,
+                            )
+                          : "—"}
+                      </td>
+                      <td>{a.length ? pct(sum(a) / a.length) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p>
+                EMA mengikuti arah tren. RSI memakai pemulusan Wilder. Keduanya
+                dihitung ulang sejak awal data tiap sesi.
+              </p>
               <h2>Hasil per strategi</h2>
               <table>
                 <thead>

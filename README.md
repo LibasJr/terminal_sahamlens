@@ -1,4 +1,4 @@
-# SahamLens 0.6
+# SahamLens 0.7
 
 Terminal desktop pribadi berbasis React, TypeScript, Lightweight Charts dan FastAPI. Data bawaan sintetis. Tidak mengirim order.
 
@@ -16,6 +16,24 @@ python -m venv .venv
 
 Buka http://127.0.0.1:8000 untuk impor. Untuk simulasi tanpa server cukup buka dist/SahamLens.html setelah build. npm run dev hanya untuk UI simulasi. Ctrl+K mencari kode saham. Watchlist dan rencana disimpan per origin browser, sehingga data dari file lokal dan server terpisah.
 
+## Penyimpanan dan uji lintas hari
+
+SQLite berada di .local/market.sqlite3 dan tidak disertakan dalam Git. Candle disimpan berdasarkan sumber, kode dan menit WIB. Impor ulang memperbarui menit yang sama. Sumber tidak dicampur. Data CSV dan hasil unduhan historis tetap ada setelah muat ulang, termasuk data yang tidak lagi ditampilkan di halaman. Waktu internal adalah angka detik jam dinding WIB, bukan instant UTC.
+
+Di Sumber data, pilih 1–12 kode. Unduh 5 sesi Yahoo menyimpan data yang tersedia. Pilih sumber dan jumlah sesi lalu Buka Backtest. Grafik dan scanner historis memakai hari terakhir per kode, sedangkan Backtest memakai semua sesi yang dipilih. Pilih Semua saham dimuat untuk membandingkan keempat variasi. Tanggal antar kode bisa berbeda. EMA dimulai dari close pertama hari tersebut. RSI memakai 14 perubahan awal lalu pemulusan Wilder. Filter EMA dan RSI hanya eksperimen backtest. Hasil per variasi dapat memiliki jumlah transaksi berbeda.
+
+Stockbit dipakai untuk eksekusi manual melalui halaman saham. Tidak ada API akun atau pengiriman order. Preset menggunakan 100 × (keluar × 0,9975 / (masuk × 1,0015) − 1) dikurangi biaya tambahan bps / 100. Default tambahan 0 bps, tanpa meterai dan biaya data. [Biaya Stockbit](https://help.stockbit.com/id/article/transaksi-saham-berapa-biaya-trading-di-stockbit-sekuritas-1lbkyq9/).
+
+## Konektor Invezgo opsional
+
+Gunakan hanya dengan akses Developer Elite dan izin penyimpanan data. [Dokumentasi WebSocket](https://docs.invezgo.com/api-usage/websocket/) dan [Running Trade](https://docs.invezgo.com/api-usage/websocket/running-trade). Koneksi memakai kuota selama backend aktif, termasuk ketika tab ditutup. Jangan mengaktifkan jika belum ingin memakai kuota.
+
+Setel INVEZGO_API_KEY lewat environment privat proses server, INVEZGO_ENABLE=1 dan INVEZGO_CODES=BBCA,BBRI,BMRI,TLKM,ASII sebelum memulai uvicorn dengan satu worker. Jangan memasukkan key ke repo atau frontend. Untuk menonaktifkan, matikan server dan hapus flag sebelum menjalankan kembali. Setelah tersambung pilih Sumber data lalu Pantau Invezgo. Jika terputus, mulai ulang server. Tidak ada fallback Yahoo.
+
+Server menerima transaksi RG saja. Menit awal parsial dibuang, menit berikutnya ditutup setelah toleransi 3 detik menurut jam lokal. Transaksi terlambat yang melewati batas itu dilewati. Antarmuka membaca snapshot server per 2 detik. Tidak ada backfill saat putus. Hanya pesan uji lokal yang sudah divalidasi. Koneksi akun dan latensi bursa belum diuji.
+
+Jalankan python -m unittest test_feed test_data dan npm test untuk menguji penyimpanan, agregasi transaksi, adapter dan strategi.
+
 ## Pantau IDX
 
 Buka http://127.0.0.1:8000/?idx=1 setelah menjalankan server atau pilih Sumber data → Pantau IDX. Masukkan hingga 12 kode empat huruf, misalnya BBCA,BBRI,BMRI. IHSG disertakan otomatis. Mode ini mengirim kode ke Yahoo Finance melalui FastAPI lokal. Daftar pilihan berlaku selama sesi halaman.
@@ -28,14 +46,14 @@ Uji adapter tanpa koneksi dengan python -m unittest test_feed.
 
 ## CSV historis
 
-Pengaturan menerima CSV UTF-8 maksimum 2 MB berisi candle 1 menit yang sudah selesai dalam satu tanggal WIB. Minimal 21 baris per kode, waktu naik tanpa duplikasi, volume dalam saham. Contoh header dan satu baris berikut perlu dilengkapi.
+Pengaturan menerima CSV UTF-8 maksimum 2 MB berisi candle 1 menit yang sudah selesai dalam satu atau beberapa tanggal WIB. Minimal 21 baris per kode, waktu naik tanpa duplikasi, volume dalam saham. Contoh header dan satu baris berikut perlu dilengkapi.
 
 ```csv
 code,time,open,high,low,close,volume
 BBCA,2027-01-04 09:00,9100,9150,9075,9125,100000
 ```
 
-API lokal memvalidasi data di memori. Muat ulang untuk menghapus impor. Gunakan data dengan waktu akhir seragam tanpa celah. Aplikasi tidak memeriksa jadwal bursa atau mengisi candle hilang. Jam ditampilkan sesuai teks WIB tanpa konversi zona.
+API lokal memvalidasi data di memori. Muat ulang untuk kembali ke simulasi. Salinan lokal tetap tersimpan. Gunakan data dengan waktu akhir seragam tanpa celah. Aplikasi tidak memeriksa jadwal bursa atau mengisi candle hilang. Jam ditampilkan sesuai teks WIB tanpa konversi zona.
 
 ## Pemindaian pasar
 
@@ -49,11 +67,11 @@ Snapshot tidak serentak. Waktu tiap kode bisa berbeda dan data awal dapat kedalu
 
 Jika riwayat satu menit kosong, server mencoba harga harian terakhir dari rentang satu bulan, kemudian metadata harga terakhir bertanggal bila ada. Harga referensi ditampilkan terpisah dan tidak mengisi candle intraday. Klik jumlah gagal untuk melihat kode dan alasan. HTTP 404 hanya menyatakan harga tidak tersedia pada penyedia tersebut. Durasi API di layar adalah akumulasi waktu permintaan, di luar jeda dan render.
 
-Di Backtest pilih satu saham atau semua yang dimuat, strategi, durasi dan total biaya pulang-pergi dalam basis poin. Uji berlaku untuk satu sesi yang dimuat per saham. Gunakan CSV untuk data dari penyedia lain. Mode pasar tidak menyediakan streaming real-time terverifikasi.
+Di Backtest pilih satu saham atau semua yang dimuat, strategi, durasi dan total biaya pulang-pergi dalam basis poin. Sesi dipisahkan berdasarkan tanggal WIB. Indikator dan posisi direset setiap hari. Gunakan CSV untuk data dari penyedia lain. Yahoo tetap berupa polling. Streaming Invezgo opsional dan memerlukan akun terpisah.
 
 Setiap keputusan memakai candle hingga menit pemicu. Masuk pada open menit berikutnya dan keluar pada close menit terakhir durasi tahan. Tidak ada posisi bersamaan pada kode yang sama. Data berlubang atau volume nol pada masuk/keluar menyebabkan transaksi dilewati. Papan khusus yang teridentifikasi pada mode penuh dan seri terlalu pendek dikecualikan. Sinyal historis tidak menggunakan pemeriksaan usia data live. Volume Spike ikut sebagai hipotesis beli saat memilih Semua, walau pemicunya tidak menentukan arah.
 
-Hasil bersih persen = 100 × (harga keluar / harga masuk − 1) − biaya bps / 100. Profit factor adalah jumlah return positif dibagi nilai absolut jumlah return negatif. Semua transaksi berbobot sama, tanpa alokasi modal, batas likuiditas atau simulasi antrean. Angka tidak mewakili return portofolio. Jangan menganggap satu sesi sebagai validasi strategi.
+Tanpa preset Stockbit, hasil bersih persen = 100 × (harga keluar / harga masuk − 1) − biaya bps / 100. Profit factor adalah jumlah return positif dibagi nilai absolut jumlah return negatif. Semua transaksi berbobot sama, tanpa alokasi modal, batas likuiditas atau simulasi antrean. Angka tidak mewakili return portofolio. Jangan menganggap satu sesi sebagai validasi strategi.
 
 ## Mesin sinyal terminal
 
@@ -69,6 +87,7 @@ Level batal hanya referensi kondisi, tanpa pelacakan order. Nilai dan VWAP mengg
 Kalkulator posisi beli memakai 100 saham per lot, biaya total dan selisih eksekusi per saham yang diisi pengguna. Jurnal menyimpan rencana saja. Strategi belum diuji untuk transaksi riil.
 
 [Lightweight Charts™ © TradingView, Inc.](https://www.tradingview.com/)
+
 
 
 

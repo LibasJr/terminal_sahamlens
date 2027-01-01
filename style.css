@@ -569,3 +569,46 @@ summary {
     padding: 7px;
   }
 }
+header strong,
+.indicator,
+.broker {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.broker {
+  margin: 9px 0;
+  justify-content: center;
+  background: #0a272c;
+  border: 1px solid #196156;
+  border-radius: 7px;
+  width: fit-content;
+  padding: 8px 14px;
+  color: #5ae8b0;
+}
+.scan .broker {
+  width: 100%;
+}
+.indicator {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+  margin: 12px 0;
+  padding: 8px 0;
+  border-bottom: 1px solid #233548;
+  color: #a5b9d1;
+}
+.stats .lossMetric h1 {
+  color: #ff7281;
+}
+@media (min-width: 1251px) {
+  .scan .plot {
+    height: 24vh;
+  }
+  .scan td {
+    padding: 13px 5px;
+  }
+  .scan .tools button {
+    font-weight: 500;
+  }
+}

@@ -72,3 +72,22 @@ test("Reject incomplete exits and gaps", () => {
   b.push({ ...b[20], time: b[20].time + 120 });
   assert.equal(backtest("TEST", b, "Semua", 1, 0).gaps, 1);
 });
+import { trend } from "./engine.ts";
+test("Multi-session runs reset VWAP and opening range, charge both Stockbit fees", () => {
+  const b = candles();
+  b.push({ ...b[20], time: b[20].time + 60, open: 100, close: 101 });
+  const days = [...b, ...b.map((x) => ({ ...x, time: x.time + 86400 }))];
+  const r = backtest("TEST", days, "ORB", 1, 0, 0, true);
+  assert.equal(r.trades.length, 2);
+  assert.equal(r.trades[0].net, r.trades[1].net);
+  assert.ok(
+    Math.abs(r.trades[0].net - 100 * ((101 * 0.9975) / (100 * 1.0015) - 1)) <
+      1e-7,
+  );
+  assert.equal(backtest("TEST", days, "ORB", 2, 0).trades.length, 0);
+});
+test("EMA ordering and RSI extreme on monotonically increasing prices", () => {
+  const t = trend(candles().map((b, i) => ({ ...b, close: 100 + i })));
+  assert.ok(t.fast > t.slow);
+  assert.equal(t.rsi, 100);
+});

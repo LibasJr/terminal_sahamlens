@@ -1,5 +1,6 @@
 """Yahoo chart adapter. UTC on the wire, WIB wall time for existing CSV charts."""
 import asyncio
+from storage import save
 import json
 import math
 import re
@@ -16,7 +17,7 @@ gate = asyncio.Semaphore(4)
 WIB = 7 * 3600
 
 
-def normalize(result, now):
+def normalize(result, now, multi=False):
     if not result.get("timestamp"):
         raise ValueError("Tanpa timestamp")
     quote = result["indicators"]["quote"][0]
@@ -35,7 +36,7 @@ def normalize(result, now):
     if not bars:
         raise ValueError("Belum ada candle lengkap")
     last = max(bars)
-    return [bars[t] for t in sorted(bars) if (t + WIB)//86400 == (last + WIB)//86400]
+    return [bars[t] for t in sorted(bars) if multi or (t + WIB)//86400 == (last + WIB)//86400]
 
 
 def request_chart(code, query):
@@ -53,7 +54,9 @@ def request_chart(code, query):
 def fetch(code):
     try:
         result = request_chart(code, "range=1d&interval=1m")
-        return normalize(result, time.time())
+        bars = normalize(result, time.time())
+        save("Yahoo",{code:bars})
+        return bars
     except HTTPError as exc:
         if exc.code != 404:
             raise

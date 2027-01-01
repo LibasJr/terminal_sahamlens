@@ -3,10 +3,27 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 
-from feed import router
+from feed import router, request_chart, normalize
+from storage import save, router as library
+import time as system_time
 
-app = FastAPI()
+from stream import worker, router as stream_api
+from contextlib import asynccontextmanager
+import asyncio
+
+@asynccontextmanager
+async def lifespan(app):
+    task=asyncio.create_task(worker())
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task,return_exceptions=True)
+
+app = FastAPI(lifespan=lifespan)
+app.include_router(stream_api)
 app.include_router(router)
+app.include_router(library)
 
 @app.post("/api/bars")
 async def bars(request: Request):
@@ -16,17 +33,14 @@ async def bars(request: Request):
         if len(data)>2000000:
             raise HTTPException(413,"Maksimum 2 MB")
     result = {}
-    day = None
+
     try:
         for row in csv.DictReader(io.StringIO(data.decode("utf-8-sig"))):
             code = row["code"].strip().upper()
             if not re.fullmatch("[A-Z]{4}",code):
                 raise ValueError
             time = int(datetime.strptime(row["time"],"%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc).timestamp())
-            if day is None:
-                day = time // 86400
-            if time // 86400 != day:
-                raise ValueError
+
             o,h,l,c,v = (float(row[k]) for k in ("open","high","low","close","volume"))
             series = result.setdefault(code,[])
             if not all(map(math.isfinite,(o,h,l,c,v))) or not 0<l<=min(o,c)<=max(o,c)<=h or v<0 or (series and time<=series[-1]["time"]):
@@ -36,8 +50,28 @@ async def bars(request: Request):
             raise ValueError
     except (ValueError,TypeError,KeyError,AttributeError,csv.Error,OverflowError):
         raise HTTPException(422,"Periksa format CSV, urutan waktu dan minimal 21 candle per kode.")
+    save("CSV",result)
     return result
 
+@app.post("/api/import-week")
+def week(symbols:str):
+    codes=list(dict.fromkeys(symbols.upper().split(",")))
+    if len(codes)>12 or not all(re.fullmatch("[A-Z]{4}",k) for k in codes):
+        raise HTTPException(422,"Gunakan hingga 12 kode empat huruf.")
+    imported,missing={},[]
+    for code in codes:
+        try:
+            bars=normalize(request_chart(code,"range=5d&interval=1m"),system_time.time(),multi=True)
+        except Exception as exc:
+            if getattr(exc,"code",None)==429:
+                raise HTTPException(429,"Batas permintaan tercapai. Coba lagi nanti.")
+            missing.append(code)
+            continue
+        save("Yahoo",{code:bars})
+        imported[code]=len(bars)
+    return dict(imported=imported,missing=missing)
+
 app.mount("/",StaticFiles(directory="dist",html=True))
+
 
 
