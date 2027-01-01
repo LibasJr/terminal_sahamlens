@@ -1,4 +1,4 @@
-# SahamLens 0.7
+# SahamLens 0.7.1
 
 Terminal desktop pribadi berbasis React, TypeScript, Lightweight Charts dan FastAPI. Data bawaan sintetis. Tidak mengirim order.
 
@@ -24,25 +24,23 @@ Di Sumber data, pilih 1–12 kode. Unduh 5 sesi Yahoo menyimpan data yang tersed
 
 Stockbit dipakai untuk eksekusi manual melalui halaman saham. Tidak ada API akun atau pengiriman order. Preset menggunakan 100 × (keluar × 0,9975 / (masuk × 1,0015) − 1) dikurangi biaya tambahan bps / 100. Default tambahan 0 bps, tanpa meterai dan biaya data. [Biaya Stockbit](https://help.stockbit.com/id/article/transaksi-saham-berapa-biaya-trading-di-stockbit-sekuritas-1lbkyq9/).
 
-## Konektor Invezgo opsional
+## Analisis berkala
 
-Gunakan hanya dengan akses Developer Elite dan izin penyimpanan data. [Dokumentasi WebSocket](https://docs.invezgo.com/api-usage/websocket/) dan [Running Trade](https://docs.invezgo.com/api-usage/websocket/running-trade). Koneksi memakai kuota selama backend aktif, termasuk ketika tab ditutup. Jangan mengaktifkan jika belum ingin memakai kuota.
+Hanya sumber gratis. Server tidak menjalankan konektor berlangganan. [Yahoo Finance](https://help.yahoo.com/kb/finance/article-exchanges-data-delays-sln2310.html) mencantumkan penundaan 10 menit untuk .JK. Gunakan Stockbit untuk konfirmasi harga dan transaksi manual. Mode simulasi tersedia di /?demo=1.
 
-Setel INVEZGO_API_KEY lewat environment privat proses server, INVEZGO_ENABLE=1 dan INVEZGO_CODES=BBCA,BBRI,BMRI,TLKM,ASII sebelum memulai uvicorn dengan satu worker. Jangan memasukkan key ke repo atau frontend. Untuk menonaktifkan, matikan server dan hapus flag sebelum menjalankan kembali. Setelah tersambung pilih Sumber data lalu Pantau Invezgo. Jika terputus, mulai ulang server. Tidak ada fallback Yahoo.
+- Sebelum 09.00 WIB, gunakan tanggal sesi terakhir dan periksa kesesuaiannya dengan kalender BEI.
+- [Jam reguler](https://help.stockbit.com/id/article/kapan-jam-perdagangan-bursa-9bw0j7/): analisis istirahat dimulai 12.10 Senin–Kamis atau 11.40 Jumat, sampai sesi II pukul 13.30 atau 14.00. Candle harus bertanggal hari ini dan berakhir tepat pada penutupan sesi I.
+- Setelah 16.25, cek candle bertanggal hari ini hingga 16.14 WIB. Akhir pekan menggunakan referensi sebelumnya. Fase berdasarkan jam, tanpa deteksi hari libur. Waktu tersebut bukan jaminan kelengkapan.
 
-Server menerima transaksi RG saja. Menit awal parsial dibuang, menit berikutnya ditutup setelah toleransi 3 detik menurut jam lokal. Transaksi terlambat yang melewati batas itu dilewati. Antarmuka membaca snapshot server per 2 detik. Tidak ada backfill saat putus. Hanya pesan uji lokal yang sudah divalidasi. Koneksi akun dan latensi bursa belum diuji.
-
-Jalankan python -m unittest test_feed test_data dan npm test untuk menguji penyimpanan, agregasi transaksi, adapter dan strategi.
+Menu Teknikal menampilkan grafik Yahoo harian enam bulan serta intraday. Fundamental mengambil laporan tahunan Yahoo dan bukti rasio bank bila tersedia pada SAHAMLENS_DATA/financials/bank-metric-evidence-pilot-2026-08.csv. Tidak memakai aturan dari aplikasi lain. Akhir periode laporan bukan tanggal publikasi. Tidak ada skor gabungan atau pemakaian laporan saat backtest. Workspace mempertahankan kode saham dan merangkum dua sudut pandang.
 
 ## Pantau IDX
 
-Buka http://127.0.0.1:8000/?idx=1 setelah menjalankan server atau pilih Sumber data → Pantau IDX. Masukkan hingga 12 kode empat huruf, misalnya BBCA,BBRI,BMRI. IHSG disertakan otomatis. Mode ini mengirim kode ke Yahoo Finance melalui FastAPI lokal. Daftar pilihan berlaku selama sesi halaman.
+Buka http://127.0.0.1:8000/?idx=1 setelah menjalankan server atau pilih Sumber data → Muat snapshot IDX. Masukkan hingga 12 kode empat huruf, misalnya BBCA,BBRI,BMRI. IHSG disertakan otomatis. Mode ini mengirim kode ke Yahoo Finance melalui FastAPI lokal. Daftar pilihan berlaku selama sesi halaman.
 
-Endpoint GET /api/market?symbols=BBCA,BBRI mengambil chart Yahoo 1 menit untuk sesi terakhir, menyaring menit yang masih berjalan menurut jam server dan menampilkan waktu awal candle WIB. Browser meminta pembaruan setiap 60 detik selama halaman terbuka. Cache 45 detik untuk data baru, 300 detik untuk candle berumur lebih dari satu jam, dan 120 detik untuk arsip atau kegagalan. Sumber dapat tertunda, direvisi atau dibatasi dan tidak menjamin data real-time. Jam komputer perlu akurat. Tidak ada penyesuaian kalender bursa.
+Endpoint GET /api/market?symbols=BBCA,BBRI mengambil chart Yahoo 1 menit untuk sesi terakhir, menyaring menit yang masih berjalan menurut jam server dan menampilkan waktu awal candle WIB. Gunakan Perbarui data untuk meminta snapshot baru. Cache 45 detik untuk data baru, 300 detik untuk candle berumur lebih dari satu jam, dan 120 detik untuk arsip atau kegagalan. Sumber dapat tertunda, direvisi atau dibatasi dan tidak menjamin data real-time. Jam komputer perlu akurat. Tidak ada penyesuaian kalender bursa.
 
-Sinyal per saham dijeda jika umur sejak akhir candle melebihi 120 detik, ada waktu masa depan, atau pembaruan gagal. Butuh 21 menit berurutan termasuk candle terakhir. Ringkasan online hanya mencakup simbol yang berhasil dimuat. Periksa tanggal tiap simbol karena sesi terakhir bisa berbeda. Heatmap menunjukkan saham pantauan, bukan indeks sektoral. Net asing, antrean dan running trade hanya tersedia dalam simulasi.
-
-Uji adapter tanpa koneksi dengan python -m unittest test_feed.
+Kandidat Yahoo hanya untuk ditinjau. Tanggal candle saham harus cocok dengan tanggal IHSG. Minimal 21 candle, zona atas berarti harga pada 25% teratas rentang sesi dan di atas VWAP, zona bawah berarti 25% terbawah dan di bawah VWAP. Data terlambat atau tidak selaras tidak menghasilkan kandidat. Aturan historis satu menit tetap dapat diuji di Backtest.
 
 ## CSV historis
 
@@ -53,13 +51,13 @@ code,time,open,high,low,close,volume
 BBCA,2027-01-04 09:00,9100,9150,9075,9125,100000
 ```
 
-API lokal memvalidasi data di memori. Muat ulang untuk kembali ke simulasi. Salinan lokal tetap tersimpan. Gunakan data dengan waktu akhir seragam tanpa celah. Aplikasi tidak memeriksa jadwal bursa atau mengisi candle hilang. Jam ditampilkan sesuai teks WIB tanpa konversi zona.
+API lokal memvalidasi data di memori. Muat ulang untuk kembali ke Yahoo. Salinan lokal tetap tersimpan. Gunakan data dengan waktu akhir seragam tanpa celah. Aplikasi tidak memeriksa jadwal bursa atau mengisi candle hilang. Jam ditampilkan sesuai teks WIB tanpa konversi zona.
 
 ## Pemindaian pasar
 
 Buka http://127.0.0.1:8000/?scanner=1 dan klik **Pindai semua emiten**. Aplikasi membaca kode, nama dan papan dari C:\xampp\htdocs\SahamLens\sahamlens\all.csv. Di komputer lain setel $env:IDX_LIST ke lokasi CSV UTF-8 dengan kolom code,name,listing_board sebelum menjalankan server. File tidak disertakan di repo. Perbarui daftar sendiri bila ada perubahan emiten. Hanya kode empat huruf yang diproses.
 
-Scanner meminta maksimum 24 kode per kelompok dan memakai ulang koneksi HTTP. Mode Pantau tetap membatasi input ke 12 kode. Pemindaian satu putaran berlangsung selama tab terbuka. Jeda membatalkan kelompok yang sedang diproses, Lanjut mengulang kelompok tersebut. Bila ada HTTP 429, tunggu setidaknya dua menit sebelum melanjutkan. Klik jumlah gagal untuk melihat kode yang tidak mengembalikan candle. Data hilang tidak diganti simulasi. Muat ulang halaman menghapus hasil. Gunakan Pantau IDX untuk pembaruan berkala pada daftar kecil.
+Scanner meminta maksimum 24 kode per kelompok dan memakai ulang koneksi HTTP. Mode Pantau tetap membatasi input ke 12 kode. Pemindaian satu putaran berlangsung selama tab terbuka. Jeda membatalkan kelompok yang sedang diproses, Lanjut mengulang kelompok tersebut. Bila ada HTTP 429, tunggu setidaknya dua menit sebelum melanjutkan. Klik jumlah gagal untuk melihat kode yang tidak mengembalikan candle. Data hilang tidak diganti simulasi. Muat ulang halaman menghapus hasil. Gunakan Muat snapshot IDX untuk daftar kecil.
 
 Snapshot tidak serentak. Waktu tiap kode bisa berbeda dan data awal dapat kedaluwarsa sebelum putaran selesai. Papan Pemantauan Khusus dikecualikan dari sinyal mode pemindaian. Mode Pantau IDX manual dan CSV tidak memiliki metadata papan ini. Ringkasan dan urutan berdasarkan data yang berhasil dimuat, bukan keseluruhan pasar.
 
@@ -67,7 +65,7 @@ Snapshot tidak serentak. Waktu tiap kode bisa berbeda dan data awal dapat kedalu
 
 Jika riwayat satu menit kosong, server mencoba harga harian terakhir dari rentang satu bulan, kemudian metadata harga terakhir bertanggal bila ada. Harga referensi ditampilkan terpisah dan tidak mengisi candle intraday. Klik jumlah gagal untuk melihat kode dan alasan. HTTP 404 hanya menyatakan harga tidak tersedia pada penyedia tersebut. Durasi API di layar adalah akumulasi waktu permintaan, di luar jeda dan render.
 
-Di Backtest pilih satu saham atau semua yang dimuat, strategi, durasi dan total biaya pulang-pergi dalam basis poin. Sesi dipisahkan berdasarkan tanggal WIB. Indikator dan posisi direset setiap hari. Gunakan CSV untuk data dari penyedia lain. Yahoo tetap berupa polling. Streaming Invezgo opsional dan memerlukan akun terpisah.
+Di Backtest pilih satu saham atau semua yang dimuat, strategi, durasi dan total biaya pulang-pergi dalam basis poin. Sesi dipisahkan berdasarkan tanggal WIB. Indikator dan posisi direset setiap hari. Gunakan CSV untuk data dari penyedia lain. Tidak ada streaming.
 
 Setiap keputusan memakai candle hingga menit pemicu. Masuk pada open menit berikutnya dan keluar pada close menit terakhir durasi tahan. Tidak ada posisi bersamaan pada kode yang sama. Data berlubang atau volume nol pada masuk/keluar menyebabkan transaksi dilewati. Papan khusus yang teridentifikasi pada mode penuh dan seri terlalu pendek dikecualikan. Sinyal historis tidak menggunakan pemeriksaan usia data live. Volume Spike ikut sebagai hipotesis beli saat memilih Semua, walau pemicunya tidak menentukan arah.
 

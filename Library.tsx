@@ -10,25 +10,18 @@ type Entry = {
 const date = (x: number) => new Date(x * 1000).toISOString().slice(0, 10);
 export function Library({
   load,
-  live,
 }: {
   load: (source: string, data: any) => void;
-  live: () => void;
 }) {
   const [list, set] = useState<Entry[]>([]),
     [symbols, type] = useState("BBCA,BBRI,BMRI,TLKM,ASII"),
     [source, pick] = useState("Yahoo"),
     [days, limit] = useState(5),
     [message, note] = useState(""),
-    [busy, lock] = useState(false),
-    [status, update] = useState("…");
+    [busy, lock] = useState(false);
   async function refresh() {
-    const [db, ws] = await Promise.all([
-      fetch("/api/library"),
-      fetch("/api/stream"),
-    ]);
+    const db = await fetch("/api/library");
     set(await db.json());
-    update((await ws.json()).status);
   }
   useEffect(() => {
     refresh().catch(() => note("Server lokal tidak tersedia"));
@@ -84,7 +77,7 @@ export function Library({
               value={source}
               onChange={(e) => pick(e.target.value)}
             >
-              {["Yahoo", "CSV", "Invezgo"].map((x) => (
+              {["Yahoo", "CSV"].map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>
@@ -152,28 +145,23 @@ export function Library({
           </div>
         </section>
         <section>
-          <h2>Invezgo · WebSocket</h2>
-          <p className="notice">{status}</p>
+          <h2>Ritme analisis · WIB</h2>
           <p>
-            Transaksi pasar reguler (RG). Harga transaksi terakhir tampil
-            terpisah dari candle satu menit yang sudah selesai.
+            <b>Sebelum buka</b> · Tinjau penutupan terakhir dan laporan
+            keuangan. Tandai level yang ingin diperiksa di Stockbit.
           </p>
           <p>
-            Memerlukan akun Developer Elite dan konfigurasi di server. Tidak ada
-            pengalihan otomatis ke Yahoo.
+            <b>Istirahat</b> · Periksa sesi I setelah 12.10 atau 11.40 pada
+            Jumat. Perbarui data sebelum menyusun rencana sesi II.
           </p>
-          <button
-            onClick={() => refresh().catch(() => note("Server tidak tersedia"))}
-          >
-            Perbarui status
-          </button>{" "}
-          <button
-            className="active"
-            disabled={status !== "Terhubung"}
-            onClick={live}
-          >
-            Pantau Invezgo
-          </button>
+          <p>
+            <b>Setelah tutup</b> · Mulai cek setelah 16.25. Evaluasi transaksi,
+            grafik harian dan perubahan fundamental.
+          </p>
+          <p>
+            Jam reguler tidak memperhitungkan hari libur atau perubahan jadwal
+            bursa. Periksa tanggal data.
+          </p>
         </section>
       </div>
     </>

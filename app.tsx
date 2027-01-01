@@ -103,7 +103,7 @@ function demo(i: number): Bar[] {
 }
 const sample: Market = Object.fromEntries(codes.map((c, i) => [c, demo(i)])),
   index = demo(10);
-import { analyze, triggers, trend } from "./engine";
+import { phaseAt, sessionState, analyze, triggers, trend } from "./engine";
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 function Plot({
   data,
@@ -125,7 +125,7 @@ function Plot({
         vertLines: { color: "#203043" },
         horzLines: { color: "#203043" },
       },
-      timeScale: { timeVisible: true, secondsVisible: false },
+      timeScale: { timeVisible: step < 1440, secondsVisible: false },
       localization: { locale: "id-ID" },
     });
     const bars: Bar[] = [];
@@ -315,11 +315,14 @@ function Planner({
     </section>
   );
 }
+import { DailyBrief, Fundamentals, dayOf, type Report } from "./Research";
 import { Library } from "./Library";
 function App() {
   const [history, records] = state<Market | null>(null),
-    [origin, source] = state("CSV"),
-    [tape, ticks] = state<Record<string, { price: number; time: number }>>({});
+    [origin, source] = state("CSV");
+  const [report, setReport] = state<Report | null>(null),
+    [problem, setProblem] = state(""),
+    [revision, reload] = state(0);
   function fromDB(src: string, data: Market) {
     stop();
     source(src);
@@ -349,7 +352,9 @@ function App() {
     [error, msg] = state("");
 
   const [feed, start] = state(
-      location.protocol !== "file:" && location.search === "?idx=1"
+      location.protocol !== "file:" &&
+        !import.meta.env.DEV &&
+        location.search !== "?demo=1"
         ? codes.join(",")
         : "",
     ),
@@ -378,8 +383,13 @@ function App() {
   >({});
   const [elapsed, seconds] = state(0),
     [errors, setErrors] = state<Record<string, string>>({});
-  const full = feed === "*",
-    live = feed === "@";
+  const full = feed === "*";
+  const wib = now + 25200,
+    phase = phaseAt(wib);
+  useEffect(() => {
+    const t = setInterval(() => tickTime(Date.now() / 1000), 30000);
+    return () => clearInterval(t);
+  }, []);
   const total = Object.keys(directory).length;
   async function begin() {
     try {
@@ -400,7 +410,7 @@ function App() {
   }
   function stop() {
     records(null);
-    ticks({});
+
     source("CSV");
     archive({});
     seconds(0);
@@ -419,33 +429,17 @@ function App() {
   }
   useEffect(() => {
     if (!feed) return;
-    if (full) {
-      const timer = setInterval(() => tickTime(Date.now() / 1000), 10000);
-      return () => clearInterval(timer);
-    }
+    if (full) return;
     const controller = new AbortController();
-    let timer = 0;
     async function poll() {
       try {
         const res = await fetch(
-          live
-            ? "/api/stream"
-            : "/api/market?symbols=" + encodeURIComponent(feed),
+          "/api/market?symbols=" + encodeURIComponent(feed),
           { signal: controller.signal, cache: "no-store" },
         );
         const data = await res.json();
         if (!res.ok) throw Error(data.detail);
         if (controller.signal.aborted) return;
-        if (live) {
-          ticks(data.quotes);
-          if (data.status !== "Terhubung") throw Error(data.status);
-          if (!Object.keys(data.stocks).length) {
-            warn("");
-            return;
-          }
-          data.index = [];
-          data.errors = {};
-        }
         archive(data.daily || {});
         setErrors(data.errors || {});
         if (!Object.keys(data.stocks).length) {
@@ -461,17 +455,10 @@ function App() {
       } catch (e) {
         if (!controller.signal.aborted) warn(String(e));
       }
-      if (!controller.signal.aborted)
-        timer = window.setTimeout(poll, live ? 2000 : 60000);
     }
     poll();
-    const clockTimer = setInterval(() => tickTime(Date.now() / 1000), 10000);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-      clearInterval(clockTimer);
-    };
-  }, [feed]);
+    return () => controller.abort();
+  }, [feed, revision]);
 
   useEffect(() => {
     if (!full || !running) return;
@@ -538,27 +525,62 @@ function App() {
     }
     msg("");
     warn("");
-    if (full || live || history) stop();
+    if (full || history) stop();
+    reload((v) => v + 1);
     start(symbols);
     open(0, symbols.split(",")[0]);
   }
   const stamp = (x: Bar) =>
     new Date(x.time * 1000).toISOString().slice(0, 16).replace("T", " ");
-  const stale = (x: Bar) => {
-    const age = now - (x.time - 25200 + 60);
-    return !!issue || age > 120 || age < 0;
-  };
-  const all = Object.entries(market).map(([k, b]) =>
-    analyze(
-      k,
-      b,
-      directory[k]?.board === "Pemantauan Khusus"
-        ? "PPK"
-        : online && stale(b.at(-1)!)
-          ? "Tertunda"
-          : "",
-    ),
-  );
+  const stale = (x: Bar) =>
+    !!issue ||
+    !benchmark.length ||
+    dayOf(benchmark.at(-1)!.time) !== dayOf(x.time) ||
+    !["Referensi sesi lalu", "Akhir sesi I", "Akhir hari"].includes(
+      sessionState(x.time, wib),
+    );
+  const all = Object.entries(market).map(([k, b]) => {
+    const blocked = directory[k]?.board === "Pemantauan Khusus";
+    const x = analyze(k, b, blocked ? "PPK" : "");
+    if (!online || blocked) return x;
+    if (stale(x.z))
+      return {
+        ...x,
+        setup: "Tertunda",
+        reason:
+          "Periksa waktu data. Belum ada acuan untuk jendela analisis ini.",
+        cancel: 0,
+      };
+    const hi = Math.max(...b.map((v) => v.high)),
+      lo = Math.min(...b.map((v) => v.low));
+    if (b.length < 21 || !x.vw || hi === lo)
+      return {
+        ...x,
+        setup: "Data kurang",
+        reason: "Rentang atau volume tidak cukup.",
+        cancel: 0,
+      };
+    const pos = (x.p - lo) / (hi - lo);
+    return {
+      ...x,
+      setup:
+        pos >= 0.75 && x.p > x.vw
+          ? "Zona atas"
+          : pos <= 0.25 && x.p < x.vw
+            ? "Zona bawah"
+            : "Tengah",
+      cancel: 0,
+      reason:
+        "Posisi harga terakhir " +
+        fmt(pos * 100) +
+        "% dari rentang sesi " +
+        fmt(lo) +
+        "–" +
+        fmt(hi) +
+        ". Periksa harga dan antrean di Stockbit sebelum mengambil keputusan.",
+    };
+  });
+  const active = online ? ["Zona atas", "Zona bawah"] : triggers;
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -579,7 +601,7 @@ function App() {
     query("");
     m(0);
   }
-  const signals = all.filter((x) => triggers.includes(x.setup));
+  const signals = all.filter((x) => active.includes(x.setup));
   const matches =
     page === 4
       ? all.filter((x) => fav.includes(x.code))
@@ -622,7 +644,7 @@ function App() {
     return !items.length ? (
       <p>
         {online && signal && all.every((x) => stale(x.z))
-          ? "Sinyal dijeda. Belum ada candle terbaru yang bisa dinilai."
+          ? "Periksa tanggal data. Sesi acuan belum terkonfirmasi."
           : "Belum ada hasil. Periksa filter atau daftar pantauan."}
       </p>
     ) : (
@@ -683,7 +705,7 @@ function App() {
                 <td>
                   <span
                     className={
-                      triggers.includes(x.setup) ? "setup detected" : "setup"
+                      active.includes(x.setup) ? "setup detected" : "setup"
                     }
                   >
                     {x.setup}
@@ -702,7 +724,7 @@ function App() {
                   <td>
                     <span
                       className={
-                        triggers.includes(x.setup) ? "setup detected" : "setup"
+                        active.includes(x.setup) ? "setup detected" : "setup"
                       }
                     >
                       {x.setup}
@@ -717,6 +739,55 @@ function App() {
     );
   }
   const indicator = trend(s.b);
+  const selected = report?.code === s.code ? report : null;
+  useEffect(() => {
+    if (![3, 7, 8].includes(page) || local || (!online && feed)) return;
+    const ctl = new AbortController();
+    setProblem("");
+    fetch("/api/research/" + s.code, { signal: ctl.signal })
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then(setReport)
+      .catch(() => {
+        if (!ctl.signal.aborted) setProblem("Data riset belum tersedia.");
+      });
+    return () => ctl.abort();
+  }, [page, s.code, online, feed, revision]);
+  const completed = (selected?.daily || []).filter(
+    (x) =>
+      x.time < Math.floor(wib / 86400) * 86400 ||
+      (dayOf(x.time) === dayOf(wib) &&
+        phase === "Setelah tutup" &&
+        sessionState(s.z.time, wib) === "Akhir hari" &&
+        online),
+  ) as Bar[];
+  const switcher = (
+    <div className="tools">
+      <select
+        aria-label="Emiten"
+        value={s.code}
+        onChange={(e) => pick(e.target.value)}
+      >
+        {Object.keys(market)
+          .sort()
+          .map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+      </select>
+      {[7, 8, 3].map((i) => (
+        <button
+          key={i}
+          className={page === i ? "active" : ""}
+          onClick={() => open(i, s.code)}
+        >
+          {i === 7 ? "Teknikal" : i === 8 ? "Fundamental" : "Workspace"}
+        </button>
+      ))}
+    </div>
+  );
+
   const stockbitLink = (
     <a
       className="broker"
@@ -735,11 +806,13 @@ function App() {
   const pages = [
     "Dashboard",
     "Scanner",
-    "Signal",
+    "Kandidat",
     "Workspace",
     "Watchlist",
     "Jurnal",
     "Backtest",
+    "Teknikal",
+    "Fundamental",
     "Pengaturan",
   ];
   const tick = s.p >= 5000 ? 25 : s.p >= 2000 ? 10 : 5;
@@ -786,16 +859,10 @@ function App() {
         </datalist>
         <mark>
           <FlaskConical size={17} />
-          {live
-            ? "INVEZGO"
-            : feed
-              ? "YAHOO · 1m"
-              : sim
-                ? "SIMULASI"
-                : origin + " HISTORIS"}
+          {feed ? "YAHOO · ±10m" : sim ? "SIMULASI" : origin + " HISTORIS"}
         </mark>
         {feed && !online ? "Menunggu" : clock(s.z.time) + " WIB"}{" "}
-        <button className="source" onClick={() => open(7)}>
+        <button className="source" onClick={() => open(9)}>
           Sumber data
         </button>
       </header>
@@ -808,6 +875,8 @@ function App() {
           Star,
           BookOpen,
           ChartNoAxesCombined,
+          Activity,
+          BookOpen,
           Settings,
         ].map((Icon, i) => (
           <button
@@ -821,6 +890,23 @@ function App() {
         ))}
       </nav>
       <main>
+        <div className="phase">
+          <b>
+            {phase} · {clock(wib)} WIB
+          </b>
+          <span>
+            {phase === "Istirahat"
+              ? "Tinjau sesi I untuk rencana sesi II"
+              : phase === "Sebelum buka"
+                ? "Susun watchlist dari sesi sebelumnya"
+                : phase === "Setelah tutup" || phase === "Akhir pekan"
+                  ? "Evaluasi sesi dan siapkan rencana berikutnya"
+                  : "Harga tertunda · gunakan Stockbit untuk harga eksekusi"}
+          </span>
+          {feed && !full && (
+            <button onClick={() => reload((v) => v + 1)}>Perbarui data</button>
+          )}
+        </div>
         {(page === 1 || full) && !local && (
           <section className="bar">
             <b>Pasar IDX</b>
@@ -873,20 +959,21 @@ function App() {
         {issue && !feed && <p>{issue}</p>}
         {feed && (
           <div className="notice">
-            {live
-              ? issue || "Invezgo · transaksi RG · candle lengkap 1m"
-              : issue
-                ? issue + " • Pembaruan gagal"
-                : online
-                  ? full
-                    ? "Yahoo Finance · Snapshot per kelompok"
-                    : "Yahoo Finance • Cek tiap 60 detik • Latensi tidak terverifikasi"
-                  : "Mengambil data Yahoo Finance…"}
+            {issue ||
+              (online
+                ? "Yahoo Finance · Data tertunda"
+                : "Mengambil data Yahoo…")}
             {online && (
               <>
                 {" · "}
                 {s.code} • {stamp(s.z)} WIB{" "}
-                {stale(s.z) && <em>Data lama · sinyal saham ini dijeda</em>}
+                <em>
+                  {sessionState(s.z.time, wib)}
+                  {!benchmark.length ||
+                  dayOf(benchmark.at(-1)!.time) !== dayOf(s.z.time)
+                    ? " · Cek tanggal IHSG"
+                    : ""}
+                </em>
               </>
             )}
             {missing && " • Tidak tersedia: " + missing}
@@ -924,28 +1011,14 @@ function App() {
             </table>
           </details>
         )}
-        {live && (
-          <div className="tools">
-            {Object.entries(tape).map(([k, v]) => (
-              <button
-                key={k}
-                disabled={!online || !market[k]}
-                onClick={() => open(3, k)}
-              >
-                {k} <b>{fmt(v.price)}</b>{" "}
-                {new Date(v.time * 1000).toISOString().slice(11, 19)} WIB
-              </button>
-            ))}
-          </div>
-        )}
-        {feed && !online && page !== 5 && page !== 7 ? (
+        {feed && !online && page !== 5 && page !== 9 ? (
           <section>
             <h2>
               {full && cursor === total
                 ? "Tidak ada data tersedia"
                 : "Menunggu candle IDX"}
             </h2>
-            <button onClick={() => open(7)}>Pengaturan sumber data</button>
+            <button onClick={() => open(9)}>Pengaturan sumber data</button>
           </section>
         ) : (
           <>
@@ -953,7 +1026,7 @@ function App() {
             {page === 0 && (
               <>
                 <h1>
-                  Ringkasan Pasar　
+                  Ringkasan Pasar{" "}
                   <small>
                     {online
                       ? "IDX · " + all.length + " saham"
@@ -1087,7 +1160,7 @@ function App() {
                             " / " +
                             all.filter((x) => x.d < 0).length,
                         ],
-                        ["Sinyal aktif", signals.length],
+                        ["Kandidat", signals.length],
                       ].map(([name, value], i) => (
                         <section key={name}>
                           {name}
@@ -1154,7 +1227,7 @@ function App() {
                   </section>
                   <section>
                     <h2>
-                      Signal Terbaru
+                      Kandidat kajian
                       <button onClick={() => open(2)}>Lihat semua →</button>
                     </h2>
                     {list(signals.slice(0, 5), true)}
@@ -1165,9 +1238,9 @@ function App() {
             {(page === 1 || page === 2) && (
               <div className={"grid scan p" + page}>
                 <div>
-                  <h1>{page === 1 ? "Scanner Saham" : "Pusat Signal"}</h1>
+                  <h1>{page === 1 ? "Scanner Saham" : "Kandidat sesi"}</h1>
                   <div className="tools">
-                    {["Semua", ...triggers].map((x) => (
+                    {["Semua", ...active].map((x) => (
                       <button
                         key={x}
                         className={filter === x ? "active" : ""}
@@ -1291,11 +1364,11 @@ function App() {
                       </div>
                     )}
                     <h2>
-                      Sinyal 1m　<small>{clock(s.z.time)} WIB</small>
+                      Kondisi sesi　<small>{clock(s.z.time)} WIB</small>
                     </h2>
                     <div
                       className={
-                        triggers.includes(s.setup) ? "reason" : "reason muted"
+                        active.includes(s.setup) ? "reason" : "reason muted"
                       }
                     >
                       {s.reason}
@@ -1322,6 +1395,23 @@ function App() {
               <>
                 {title}
                 {stockbitLink}
+                {switcher}
+                <section className="pair">
+                  <div>
+                    <b>Teknikal · 1m</b>
+                    <p>
+                      {s.setup} · VWAP {fmt(s.vw)} · RSI {fmt(indicator.rsi)}
+                    </p>
+                  </div>
+                  <div>
+                    <b>Fundamental · Yahoo</b>
+                    {selected ? (
+                      <Fundamentals data={selected} compact />
+                    ) : (
+                      problem || "Memuat laporan…"
+                    )}
+                  </div>
+                </section>
                 <div className="grid work">
                   <section>
                     <div className="tools">
@@ -1352,7 +1442,7 @@ function App() {
                     save={(line) => {
                       const a = [
                         (online
-                          ? (live ? "Invezgo " : "Yahoo ") + stamp(s.z)
+                          ? "Yahoo " + stamp(s.z)
                           : sim
                             ? "Simulasi"
                             : origin) +
@@ -1438,6 +1528,46 @@ function App() {
             )}
           </>
         )}{" "}
+        {(page === 7 || page === 8) && (!feed || online) && (
+          <>
+            <h1>
+              {page === 7 ? "Analisis Teknikal" : "Analisis Fundamental"}{" · "}
+              <b>{s.code}</b>
+            </h1>
+            {switcher}
+            {!selected ? (
+              <p>
+                {local
+                  ? "Buka server lokal untuk data riset."
+                  : problem || "Mengambil laporan…"}
+              </p>
+            ) : page === 8 ? (
+              <Fundamentals data={selected} />
+            ) : (
+              <>
+                <div className="grid">
+                  <section>
+                    <h2>Yahoo Finance · harga harian · 6 bulan</h2>
+                    {completed.length ? (
+                      <Plot data={completed} step={1440} />
+                    ) : (
+                      <p>Grafik harian belum tersedia.</p>
+                    )}
+                  </section>
+                  <DailyBrief bars={completed} />
+                </div>
+                <section>
+                  <h2>
+                    Intraday · {stamp(s.z)} WIB ·{" "}
+                    {sim ? "Simulasi" : online ? "Yahoo" : origin}
+                  </h2>
+                  <p>{s.reason}</p>
+                  <Plot data={s.b} step={5} vwap />
+                </section>
+              </>
+            )}
+          </>
+        )}
         {page === 6 && (!feed || online) && (
           <Lab
             key={feed + String(sim) + String(cursor) + origin}
@@ -1453,23 +1583,14 @@ function App() {
             }
           />
         )}
-        {page === 7 && (
+        {page === 9 && (
           <section>
             <h1>Pengaturan · Data</h1>
-            {!local && (
-              <Library
-                load={fromDB}
-                live={() => {
-                  stop();
-                  start("@");
-                  open(1);
-                }}
-              />
-            )}
+            {!local && <Library load={fromDB} />}
             <h2>Yahoo Finance · Bursa Indonesia</h2>
             <p>
-              Harga penutupan candle 1 menit. Bisa tertunda. Simbol IHSG
-              disertakan otomatis.
+              Data Yahoo tertunda sekitar 10 menit. Tidak ada pemantauan
+              real-time. IHSG disertakan otomatis.
             </p>
             {local ? (
               <p>Buka melalui server lokal untuk mengaktifkan pembaruan.</p>
@@ -1482,7 +1603,7 @@ function App() {
                   onChange={(e) => type(e.target.value)}
                 />
                 <button className="active" onClick={connect}>
-                  Pantau IDX
+                  Muat snapshot IDX
                 </button>
               </div>
             )}
@@ -1526,9 +1647,7 @@ function App() {
           {sim
             ? "Data simulasi"
             : online
-              ? live
-                ? "Invezgo • transaksi RG"
-                : "Yahoo Finance • estimasi dari candle 1 menit"
+              ? "Yahoo Finance • estimasi dari candle 1 menit"
               : origin +
                 " • " +
                 new Date(s.z.time * 1000).toISOString().slice(0, 10)}{" "}
@@ -1542,3 +1661,4 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
+

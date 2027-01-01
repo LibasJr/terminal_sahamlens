@@ -612,3 +612,55 @@ header strong,
     font-weight: 500;
   }
 }
+.phase,
+.pair {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: #0c1927;
+  padding: 9px 15px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin-bottom: 12px;
+}
+.phase span {
+  color: #c3cfdf;
+}
+.phase button {
+  margin-left: auto;
+  padding: 5px 12px;
+}
+.metric {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #27384a;
+  padding-bottom: 8px;
+}
+.bank {
+  margin-top: 16px;
+}
+.pair > div {
+  flex: 1;
+  min-width: 245px;
+}
+.pair p {
+  margin: 3px 0;
+}
+nav {
+  overflow: auto;
+}
+nav button {
+  padding: 9px 11px;
+}
+nav button:last-child {
+  position: static;
+  margin-top: 20px;
+  width: 100%;
+}
+@media (max-width: 1250px) {
+  nav button:last-child {
+    width: auto;
+    margin: 0;
+  }
+}

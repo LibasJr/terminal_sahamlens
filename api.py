@@ -7,21 +7,10 @@ from feed import router, request_chart, normalize
 from storage import save, router as library
 import time as system_time
 
-from stream import worker, router as stream_api
-from contextlib import asynccontextmanager
-import asyncio
+from research import router as research_api
 
-@asynccontextmanager
-async def lifespan(app):
-    task=asyncio.create_task(worker())
-    try:
-        yield
-    finally:
-        task.cancel()
-        await asyncio.gather(task,return_exceptions=True)
-
-app = FastAPI(lifespan=lifespan)
-app.include_router(stream_api)
+app = FastAPI()
+app.include_router(research_api)
 app.include_router(router)
 app.include_router(library)
 

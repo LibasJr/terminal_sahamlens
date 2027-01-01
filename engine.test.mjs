@@ -91,3 +91,26 @@ test("EMA ordering and RSI extreme on monotonically increasing prices", () => {
   assert.ok(t.fast > t.slow);
   assert.equal(t.rsi, 100);
 });
+import { phaseAt, sessionState } from "./engine.ts";
+test("Yahoo delay and Friday lunch boundary", () => {
+  const fri = Date.UTC(2027, 0, 8) / 1000;
+  assert.equal(phaseAt(fri + 699 * 60), "Menunggu sesi I");
+  assert.equal(sessionState(fri + 689 * 60, fri + 700 * 60), "Akhir sesi I");
+  assert.equal(phaseAt(fri + 840 * 60), "Sesi II & penutupan");
+  const mon = Date.UTC(2027, 0, 11) / 1000;
+  assert.equal(phaseAt(mon + 729 * 60), "Menunggu sesi I");
+  assert.equal(sessionState(mon + 719 * 60, mon + 730 * 60), "Akhir sesi I");
+  assert.equal(
+    sessionState(mon + 714 * 60, mon + 730 * 60),
+    "Sesi I belum terkonfirmasi",
+  );
+  assert.equal(
+    sessionState(fri + 974 * 60, mon + 480 * 60),
+    "Referensi sesi lalu",
+  );
+  assert.equal(
+    sessionState(fri + 974 * 60, mon + 985 * 60),
+    "Penutupan belum terkonfirmasi",
+  );
+  assert.equal(sessionState(mon + 974 * 60, mon + 985 * 60), "Akhir hari");
+});

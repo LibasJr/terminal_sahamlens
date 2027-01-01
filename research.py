@@ -1,0 +1,68 @@
+import csv
+import json
+import math
+import os
+import re
+import time
+from datetime import date
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException
+from feed import pool, request_chart, normalize
+
+router = APIRouter()
+cache = {}
+fields = ["TotalRevenue","NetIncome","StockholdersEquity","TotalAssets","BasicEPS","OperatingCashFlow"]
+
+
+def annual(code):
+    symbol = code + ".JK"
+    url = (f"https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{symbol}"
+           f"?symbol={symbol}&type=" + ",".join("annual"+x for x in fields)
+           + f"&period1={int(time.time())-6*366*86400}&period2={int(time.time())}")
+    r = pool.request("GET", url, headers={"User-Agent":"Mozilla/5.0 SahamLens/0.8"})
+    if r.status != 200:
+        return []
+    years = {}
+    for col in json.loads(r.data)["timeseries"]["result"]:
+        if symbol not in col["meta"]["symbol"]:
+            continue
+        for field in fields:
+            for item in col.get("annual"+field, []):
+                value = item["reportedValue"].get("raw")
+                end = item["asOfDate"]
+                if item.get("periodType")!="12M" or not isinstance(value,(int,float)) or not math.isfinite(value):
+                    continue
+                currency = item.get("currencyCode")
+                if currency:
+                    years.setdefault((end,currency),dict(end=end,currency=currency))[field]=value
+    return [years[k] for k in sorted(years,reverse=True)][:5]
+
+
+def bank(code):
+    root = Path(os.getenv("SAHAMLENS_DATA",r"C:\xampp\htdocs\SahamLens\sahamlens\data"))
+    path = root/"financials"/"bank-metric-evidence-pilot-2026-08.csv"
+    if not path.is_file():
+        return []
+    with path.open(encoding="utf-8-sig",newline="") as f:
+        return [dict(label=x["metric_key"].replace("_PCT","").replace("_"," "),value=x["value"],
+                end=x["period_end"],observed=x["observed_date"],title=x["source_title"],url=x["source_url"])
+                for x in csv.DictReader(f) if x["ticker"]==code and x["unit"]=="PCT"
+                and x["observed_date"]<=date.today().isoformat() and x["source_url"].startswith("https://")]
+
+
+@router.get("/api/research/{code}")
+def research(code:str):
+    if not re.fullmatch("[A-Z]{4}",code):
+        raise HTTPException(422,"Kode tidak valid")
+    if code in cache and cache[code][0]>time.time():
+        return cache[code][1]
+    out = {"code":code,"annual":[],"bank":[],"daily":[]}
+    for key,fn in [("annual",annual),("bank",bank),
+                   ("daily",lambda k:normalize(request_chart(k,"range=6mo&interval=1d"),time.time(),multi=True))]:
+        try:
+            out[key] = fn(code)
+        except (OSError,ValueError,TypeError,KeyError,IndexError,csv.Error):
+            continue
+    cache[code]=(time.time()+300,out)
+    return out

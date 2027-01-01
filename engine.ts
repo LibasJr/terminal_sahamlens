@@ -192,3 +192,39 @@ export function backtest(
   }
   return { trades, gaps };
 }
+
+export function phaseAt(wib: number) {
+  const day = new Date(wib * 1000).getUTCDay(),
+    minute = Math.floor(wib / 60) % 1440;
+  const end = day === 5 ? 690 : 720,
+    resume = day === 5 ? 840 : 810;
+  if (day === 6 || day === 0) return "Akhir pekan";
+  if (minute < 540) return "Sebelum buka";
+  if (minute < end) return "Sesi I";
+  if (minute < end + 10) return "Menunggu sesi I";
+  if (minute < resume) return "Istirahat";
+  if (minute < 975) return "Sesi II & penutupan";
+  if (minute < 985) return "Menunggu penutupan";
+  return "Setelah tutup";
+}
+export function sessionState(last: number, wib: number) {
+  const phase = phaseAt(wib),
+    day = Math.floor(wib / 86400),
+    barDay = Math.floor(last / 86400);
+  const minute = Math.floor(last / 60) % 1440,
+    friday = new Date(wib * 1000).getUTCDay() === 5;
+  if (last + 60 > wib) return "Waktu tidak valid";
+  if (phase === "Sebelum buka" || phase === "Akhir pekan")
+    return barDay < day && minute >= 959
+      ? "Referensi sesi lalu"
+      : "Cek tanggal data";
+  if (phase === "Istirahat")
+    return barDay === day && minute === (friday ? 689 : 719)
+      ? "Akhir sesi I"
+      : "Sesi I belum terkonfirmasi";
+  if (phase === "Setelah tutup")
+    return barDay === day && minute >= 974
+      ? "Akhir hari"
+      : "Penutupan belum terkonfirmasi";
+  return "Data tertunda";
+}
