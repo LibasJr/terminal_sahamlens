@@ -30,7 +30,7 @@ python -m venv .venv
 .\.venv\Scripts\python -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-Buka http://127.0.0.1:8000 untuk impor. Untuk simulasi tanpa server cukup buka dist/SahamLens.html setelah build. npm run dev hanya untuk UI simulasi. Ctrl+K mencari kode saham. Watchlist dan rencana disimpan per origin browser, sehingga data dari file lokal dan server terpisah.
+Buka http://127.0.0.1:8000 untuk impor. Gunakan server lokal; file HTML mandiri tidak menyediakan harga. Rencana lama tetap di penyimpanan browser terpisah karena bisa berasal dari demo. Ctrl+K mencari kode saham. Watchlist dan rencana disimpan per origin browser, sehingga data dari file lokal dan server terpisah.
 
 ## Riset Harian
 
@@ -54,7 +54,7 @@ Stockbit dipakai untuk eksekusi manual melalui halaman saham. Tidak ada API akun
 
 ## Analisis berkala
 
-Hanya sumber gratis. Server tidak menjalankan konektor berlangganan. [Yahoo Finance](https://help.yahoo.com/kb/finance/article-exchanges-data-delays-sln2310.html) mencantumkan penundaan 10 menit untuk .JK. Gunakan Stockbit untuk konfirmasi harga dan transaksi manual. Mode simulasi tersedia di /?demo=1.
+Hanya sumber gratis. Server tidak menjalankan konektor berlangganan. [Yahoo Finance](https://help.yahoo.com/kb/finance/article-exchanges-data-delays-sln2310.html) mencantumkan penundaan 10 menit untuk .JK. Gunakan Stockbit untuk konfirmasi harga dan transaksi manual. Tanpa data, harga dan grafik tidak ditampilkan.
 
 - Sebelum 09.00 WIB, gunakan tanggal sesi terakhir dan periksa kesesuaiannya dengan kalender BEI.
 - [Jam reguler](https://help.stockbit.com/id/article/kapan-jam-perdagangan-bursa-9bw0j7/): analisis istirahat dimulai 12.10 Senin–Kamis atau 11.40 Jumat, sampai sesi II pukul 13.30 atau 14.00. Candle harus bertanggal hari ini dan berakhir tepat pada penutupan sesi I.

@@ -64,49 +64,7 @@ const names = [
   "Aneka Tambang",
   "Perusahaan Gas Negara",
 ];
-function demo(i: number): Bar[] {
-  const last = [
-      9250, 4860, 6125, 3070, 5175, 2930, 12825, 6450, 1715, 1430, 7250,
-    ][i],
-    tick = i === 10 ? 1 : last >= 5000 ? 25 : last >= 2000 ? 10 : 5;
-  const start = [
-    9100, 4800, 6050, 3090, 5150, 2880, 12700, 6400, 1670, 1440, 7189,
-  ][i];
-  let close = start;
-  return Array.from({ length: 85 }, (_, k) => {
-    const open = close;
-    close =
-      k === 84
-        ? last
-        : Math.round(
-            (start + ((last - start) * k) / 84) / tick +
-              Math.sin(k * 0.19 + i) * 1.2 +
-              Math.sin(k * 7.8 + i) * 0.8,
-          ) * tick;
-    if (i === 10 && k < 84)
-      close = Math.round(
-        start +
-          56 * Math.sqrt(k / 84) +
-          (6 * k) / 84 +
-          4 * Math.sin(k * 0.22) +
-          2 * Math.sin(k * 1.97) +
-          1.2 * Math.cos(k * 4),
-      );
-    if (i === 0 && k >= 63 && k < 84) close = Math.min(9200, close);
-    return {
-      time: (Date.UTC(2027, 0, 4, 9, k) / 1000) as UTCTimestamp,
-      open,
-      close,
-      high: Math.max(open, close) + (Math.sin(k * 33 + i) > 0.22 ? tick : 0),
-      low: Math.min(open, close) - (Math.cos(k * 24 + i) > 0.15 ? tick : 0),
-      volume:
-        Math.round((1 + Math.sin(k * 0.85 + i) * 0.4) * 100000) *
-        (k === 84 ? 2 : 1),
-    };
-  });
-}
-const sample: Market = Object.fromEntries(codes.map((c, i) => [c, demo(i)])),
-  index = demo(10);
+
 import { phaseAt, sessionState, analyze, triggers, trend } from "./engine";
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 function Plot({
@@ -344,7 +302,7 @@ function App() {
     );
     open(6, Object.keys(data)[0]);
   }
-  const [market, setMarket] = state(sample),
+  const [market, setMarket] = state<Market>({}),
     [page, go] = state(
       location.search === "?report=1"
         ? 10
@@ -354,7 +312,7 @@ function App() {
     ),
     [code, pick] = state("BBCA"),
     [fav, f] = state(() => read("lensFav")),
-    [plans, save] = state(() => read("lensPlans")),
+    [plans, save] = state(() => read("lensPlansReal")),
     [filter, filterBy] = state("Semua"),
     [min, m] = state(0),
     [step, interval] = state(1),
@@ -363,8 +321,8 @@ function App() {
 
   const [feed, start] = state(
       location.protocol !== "file:" &&
-        !import.meta.env.DEV &&
-        location.search !== "?demo=1"
+        !import.meta.env.DEV
+
         ? codes.join(",")
         : "",
     ),
@@ -375,7 +333,6 @@ function App() {
     [now, tickTime] = state(Date.now() / 1000),
     [missing, missingSet] = state("");
   const local = location.protocol === "file:";
-  const sim = market === sample;
 
   const [directory, setDirectory] = state<
     Record<string, { name: string; board: string }>
@@ -407,7 +364,7 @@ function App() {
         data = await res.json();
       if (!res.ok) throw Error(data.detail);
       stop();
-      setMarket(sample);
+
       setDirectory(data);
       move(0);
       fail([]);
@@ -420,6 +377,7 @@ function App() {
   }
   function stop() {
     records(null);
+    setMarket({});
 
     source("CSV");
     archive({});
@@ -453,7 +411,7 @@ function App() {
         archive(data.daily || {});
         setErrors(data.errors || {});
         if (!Object.keys(data.stocks).length) {
-          connected(false);
+          setMarket({}); bench([]); connected(false);
           throw Error("Data intraday tidak tersedia");
         }
         setMarket(data.stocks);
@@ -463,7 +421,7 @@ function App() {
         tickTime(Date.now() / 1000);
         missingSet(Object.keys(data.errors).join(", "));
       } catch (e) {
-        if (!controller.signal.aborted) warn(String(e));
+        if (!controller.signal.aborted) { setMarket({}); bench([]); connected(false); warn(String(e)); }
       }
     }
     poll();
@@ -495,7 +453,7 @@ function App() {
         seconds((t) => t + (performance.now() - started) / 1000);
         if (res.ok && Object.keys(data.stocks).length) {
           setMarket((old) => ({
-            ...(!pos || old === sample ? {} : old),
+            ...(!pos ? {} : old),
             ...data.stocks,
           }));
           connected(true);
@@ -535,7 +493,7 @@ function App() {
     }
     msg("");
     warn("");
-    if (full || history) stop();
+    stop();
     reload((v) => v + 1);
     start(symbols);
     open(0, symbols.split(",")[0]);
@@ -748,10 +706,10 @@ function App() {
       </table>
     );
   }
-  const indicator = trend(s.b);
-  const selected = report?.code === s.code ? report : null;
+  const indicator = s ? trend(s.b) : null;
+  const selected = report?.code === s?.code ? report : null;
   useEffect(() => {
-    if (![3, 7, 8].includes(page) || local || (!online && feed)) return;
+    if (!s || ![3, 7, 8].includes(page) || local || (!online && feed)) return;
     const ctl = new AbortController();
     setProblem("");
     fetch("/api/research/" + s.code, { signal: ctl.signal })
@@ -764,7 +722,7 @@ function App() {
         if (!ctl.signal.aborted) setProblem("Data riset belum tersedia.");
       });
     return () => ctl.abort();
-  }, [page, s.code, online, feed, revision]);
+  }, [page, s?.code, online, feed, revision]);
   const completed = (selected?.daily || []).filter(
     (x) =>
       x.time < Math.floor(wib / 86400) * 86400 ||
@@ -773,7 +731,7 @@ function App() {
         sessionState(s.z.time, wib) === "Akhir hari" &&
         online),
   ) as Bar[];
-  const switcher = (
+  const switcher = s && (
     <div className="tools">
       <select
         aria-label="Emiten"
@@ -798,7 +756,7 @@ function App() {
     </div>
   );
 
-  const stockbitLink = (
+  const stockbitLink = s && (
     <a
       className="broker"
       href={"https://stockbit.com/symbol/" + s.code.toLowerCase()}
@@ -808,7 +766,7 @@ function App() {
       Buka {s.code} di Stockbit <ExternalLink size={15} />
     </a>
   );
-  const title = (
+  const title = s && (
     <h1>
       <b>{s.code}</b>　{fmt(s.p)}　{delta(s.d)}
     </h1>
@@ -826,7 +784,7 @@ function App() {
     "Pengaturan",
     "Riset Harian",
   ];
-  const tick = s.p >= 5000 ? 25 : s.p >= 2000 ? 10 : 5;
+
   async function load(file: File) {
     try {
       const res = await fetch("/api/bars", { method: "POST", body: file }),
@@ -873,9 +831,9 @@ function App() {
         )}
         <mark>
           <FlaskConical size={17} />
-          {feed ? "YAHOO · ±10m" : sim ? "SIMULASI" : origin + " HISTORIS"}
+          {feed ? "YAHOO · ±10m" : !s ? "TANPA DATA" : origin + " HISTORIS"}
         </mark>
-        {feed && !online ? "Menunggu" : clock(s.z.time) + " WIB"}{" "}
+        {!s ? "—" : clock(s.z.time) + " WIB"}{" "}
         <button className="source" onClick={() => open(9)}>
           Sumber data
         </button>
@@ -899,7 +857,7 @@ function App() {
             <button
               key={i}
               className={page === i ? "active" : ""}
-              onClick={() => open(i, s.code)}
+              onClick={() => open(i, s?.code)}
             >
               <Icon size={20} />
               {i === 2 ? "Pusat Sinyal" : pages[i]}
@@ -961,7 +919,7 @@ function App() {
                 <button
                   onClick={() => {
                     stop();
-                    setMarket(sample);
+
                     open(1);
                   }}
                 >
@@ -1032,10 +990,10 @@ function App() {
             </table>
           </details>
         )}
-        {feed && !online && page !== 5 && page !== 9 ? (
+        {!s && page !== 5 && page !== 9 ? (
           <section>
             <h2>
-              {full && cursor === total
+              {!feed || issue || (full && cursor === total)
                 ? "Tidak ada data tersedia"
                 : "Menunggu candle IDX"}
             </h2>
@@ -1056,117 +1014,10 @@ function App() {
                   <small>
                     {online
                       ? "IDX · " + all.length + " saham"
-                      : sim
-                        ? "Sesi 1"
+
                         : "Data impor"}
                   </small>
                 </h1>
-                {sim && (
-                  <>
-                    <div className="stats">
-                      {[
-                        "IHSG",
-                        "Nilai transaksi",
-                        "Net asing",
-                        "Naik / Turun",
-                      ].map((x, i) => (
-                        <section key={x}>
-                          {x}
-                          <h1>
-                            {
-                              [
-                                "7.250,00",
-                                "Rp 5,84 T",
-                                "+Rp 432,17 M",
-                                "↑ 412  ↓ 234",
-                              ][i]
-                            }
-                          </h1>
-                          {
-                            [
-                              "+61,00 (+0,85%)",
-                              "+12,5% vs kemarin",
-                              "Beli bersih",
-                              "160 tetap",
-                            ][i]
-                          }
-                          {i < 3 && (
-                            <Spark
-                              bars={[index, sample.BBRI, sample.BMRI][i]}
-                            />
-                          )}
-                        </section>
-                      ))}
-                    </div>
-                    <div className="grid">
-                      <section>
-                        <h2>
-                          IHSG　7.250,00　<b>+61,00 (+0,85%)</b>
-                        </h2>
-                        <Plot data={index} area />
-                      </section>
-                      <section>
-                        <h2>Kinerja Sektor</h2>
-                        <div className="heat">
-                          {[
-                            "Perbankan",
-                            "Konsumsi",
-                            "Telekomunikasi",
-                            "Infrastruktur",
-                            "Properti",
-                            "Pertambangan",
-                            "Energi",
-                            "Industri Dasar",
-                            "Aneka Industri",
-                            "Kesehatan",
-                            "Teknologi",
-                          ].map((x, i) => (
-                            <div
-                              key={x}
-                              style={{
-                                background:
-                                  "#" +
-                                  [
-                                    "078a40",
-                                    "07954a",
-                                    "087a40",
-                                    "07924a",
-                                    "087f45",
-                                    "dc3949",
-                                    "b02a3c",
-                                    "087641",
-                                    "0a6138",
-                                    "ac2c40",
-                                    "105939",
-                                  ][i],
-                              }}
-                            >
-                              {x}
-                              <strong>
-                                {
-                                  [
-                                    "+1,72",
-                                    "+1,08",
-                                    "+0,97",
-                                    "+1,34",
-                                    "+0,86",
-                                    "−0,56",
-                                    "−0,73",
-                                    "+0,62",
-                                    "+0,48",
-                                    "−0,42",
-                                    "+0,19",
-                                  ][i]
-                                }
-                                %
-                              </strong>
-                            </div>
-                          ))}
-                        </div>
-                      </section>
-                    </div>
-                  </>
-                )}
 
                 {online && (
                   <>
@@ -1389,13 +1240,13 @@ function App() {
                     {s.b.length >= 21 && (
                       <div className="indicator">
                         <span>
-                          EMA 9 <b>{fmt(indicator.fast)}</b>
+                          EMA 9 <b>{fmt(indicator!.fast)}</b>
                         </span>
                         <span>
-                          EMA 21 <b>{fmt(indicator.slow)}</b>
+                          EMA 21 <b>{fmt(indicator!.slow)}</b>
                         </span>
                         <span>
-                          RSI 14 <b>{fmt(indicator.rsi)}</b>
+                          RSI 14 <b>{fmt(indicator!.rsi)}</b>
                         </span>
                       </div>
                     )}
@@ -1434,7 +1285,7 @@ function App() {
                   <div>
                     <b>Teknikal · 1m</b>
                     <p>
-                      {s.setup} · VWAP {fmt(s.vw)} · RSI {fmt(indicator.rsi)}
+                      {s.setup} · VWAP {fmt(s.vw)} · RSI {fmt(indicator!.rsi)}
                     </p>
                   </div>
                   <div>
@@ -1484,80 +1335,26 @@ function App() {
                     <Plot data={s.b} step={step} vwap={vw} />
                   </section>
                   <Planner
-                    key={(online ? "market" : sim ? "demo" : "csv") + s.code}
+                    key={(online ? "market" : "csv") + s.code}
                     code={s.code}
                     p={s.p}
                     save={(line) => {
                       const a = [
                         (online
                           ? "Yahoo " + stamp(s.z)
-                          : sim
-                            ? "Simulasi"
+
                             : origin) +
                           " · " +
                           line,
                         ...plans,
                       ];
                       save(a);
-                      store("lensPlans", a);
+                      store("lensPlansReal", a);
                       go(5);
                     }}
                   />
                 </div>
-                {sim && (
-                  <div className="grid p2">
-                    {["Order Book", "Running Trade"].map((x, j) => (
-                      <section key={x}>
-                        <h2>
-                          {x}　<b>{s.code}</b>
-                        </h2>
-                        <table>
-                          <thead>
-                            <tr>
-                              {(j
-                                ? ["Waktu", "Harga", "Lot", "Nilai (Rp)"]
-                                : ["Bid Lot", "Bid", "Ask", "Ask Lot"]
-                              ).map((v) => (
-                                <th key={v}>{v}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {[0, 1, 2, 3, 4].map((i) => (
-                              <tr key={i}>
-                                {(j
-                                  ? [
-                                      "10:24:0" + (7 - i),
-                                      fmt(s.p - (i % 2) * tick),
-                                      500 - i * 50,
-                                      fmt(
-                                        (500 - i * 50) *
-                                          100 *
-                                          (s.p - (i % 2) * tick),
-                                      ),
-                                    ]
-                                  : [
-                                      fmt(15420 - i * 734),
-                                      fmt(s.p - i * tick),
-                                      fmt(s.p + (i + 1) * tick),
-                                      fmt(12500 + i * 813),
-                                    ]
-                                ).map((v, k) => (
-                                  <td
-                                    className={j ? "" : k < 2 ? "gain" : "loss"}
-                                    key={k}
-                                  >
-                                    {v}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </section>
-                    ))}
-                  </div>
-                )}
+
               </>
             )}
             {page === 4 && (
@@ -1608,7 +1405,7 @@ function App() {
                 <section>
                   <h2>
                     Intraday · {stamp(s.z)} WIB ·{" "}
-                    {sim ? "Simulasi" : online ? "Yahoo" : origin}
+                    {online ? "Yahoo" : origin}
                   </h2>
                   <p>{s.reason}</p>
                   <Plot data={s.b} step={5} vwap />
@@ -1619,7 +1416,7 @@ function App() {
         )}
         {page === 6 && (!feed || online) && (
           <Lab
-            key={feed + String(sim) + String(cursor) + origin}
+            key={feed + String(online) + String(cursor) + origin}
             initial={s.code}
             market={history || market}
             running={running}
@@ -1699,8 +1496,7 @@ function App() {
             </p>
             <code>
               code,time,open,high,low,close,volume
-              <br />
-              BBCA,2027-01-04 09:00,9100,9150,9075,9125,100000
+              <br />Waktu: YYYY-MM-DD HH:mm WIB
             </code>
             <p>
               {location.protocol === "file:" ? (
@@ -1716,22 +1512,13 @@ function App() {
               )}
             </p>
             {error}
-            <button
-              onClick={() => {
-                stop();
-                setMarket(sample);
-                open(0, "BBCA");
-              }}
-            >
-              Kembali ke simulasi
-            </button>
+
           </section>
         )}
-        {page !== 10 && (
+        {s && page !== 10 && (
           <footer>
-            {sim
-              ? "Data simulasi"
-              : online
+            {online
+
                 ? "Yahoo Finance • estimasi dari candle 1 menit"
                 : origin +
                   " • " +
