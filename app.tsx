@@ -1,4 +1,5 @@
 import Daily from "./Daily";
+import HistoryPanel from "./HistoryPanel";
 import IssuerMaster from "./IssuerMaster";
 import { Newspaper } from "lucide-react";
 import { useState as state, useRef, useEffect } from "react";
@@ -973,6 +974,7 @@ function App() {
               </button>
             )}
             <IssuerMaster />
+            <HistoryPanel />
           </section>
         )}
         {issue && !feed && <p>{issue}</p>}

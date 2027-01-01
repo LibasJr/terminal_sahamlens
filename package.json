@@ -1,6 +1,6 @@
 {
   "name": "terminal_sahamlens",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "SahamLens personal IDX terminal",
   "scripts": {
     "build": "tsc --noEmit && vite build && node bundle.mjs",

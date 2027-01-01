@@ -30,6 +30,8 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan)
+from history import router as history_api
+app.include_router(history_api)
 app.include_router(research_api)
 app.include_router(router)
 app.include_router(library)

@@ -1,4 +1,8 @@
-# SahamLens 0.11
+# SahamLens 0.12
+
+Scanner → Riwayat harian → Perbarui riwayat (atau `python history.py` setelah master tersedia). Jalankan satu proses pembaruan pada satu waktu, satu worker server. Jalankan setelah 16.25 WIB; tidak ada cron bawaan. Pengambilan pertama meminta 730 hari kalender dari Yahoo Finance, berikutnya dari tujuh hari sebelum tanggal terakhir per kode. Deteksi split di rentang itu memicu unduhan ulang sejak awal arsip. Koreksi lebih lama di luar rentang bisa terlewat. SQLite `.local/market.sqlite3` menyimpan OHLCV tanpa interpolasi. Tanggal terakhir sama tidak menjamin sesi lengkap, likuiditas, atau finalitas data. `/api/history/BBCA` memakai waktu tengah malam WIB sesuai konvensi grafik lokal. Arsip ini terpisah dari Strategy Lab dan bukan daftar konstituen historis.
+
+## Strategy Lab 0.11
 
 Walk-forward terpisah dari eksperimen 0.10. Jendela bergeser 8 grup latih / hingga 3 uji, tiap grup lima sesi tanpa tumpang tindih. Pilih jarak stop/target ATR14 dari neto rata-rata grup latih, seri memilih 2:4. ATR ditetapkan saat sinyal, bukan trailing. Saham likuid memakai proksi harga tutup × volume; ukuran posisi sama tanpa pembulatan lot. Gap melewati stop memakai buka; gap positif dibatasi target. Sisa hasil exit dini disimpan tunai sampai akhir grup. Semua strategi dibandingkan pada grup lengkap yang sama, tanpa penggantian. Profit factor = jumlah hasil positif / nilai absolut jumlah negatif, kosong jika tanpa rugi. Drawdown hanya akhir grup, bukan intraday. Data hilang dan konstituen saat ini berisiko bias.
 

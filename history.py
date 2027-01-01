@@ -1,0 +1,123 @@
+"""Daily Yahoo history, independent of the minute archive."""
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from urllib.error import HTTPError
+
+from fastapi import APIRouter, HTTPException, Request
+from urllib3.exceptions import HTTPError as TransportError
+from feed import WIB, normalize, request_chart
+from storage import connection
+from issuers import universe
+
+router = APIRouter()
+lock = threading.Lock()
+state = dict(done=0, total=0, message="")
+DAY = 86400
+
+
+def init():
+    with connection() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS daily_yahoo(
+          code TEXT, session INTEGER, open REAL, high REAL, low REAL, close REAL,
+          volume REAL, PRIMARY KEY(code,session)) WITHOUT ROWID""")
+        db.execute("""CREATE TABLE IF NOT EXISTS daily_checks(
+          code TEXT PRIMARY KEY, stamp INTEGER, note TEXT)""")
+
+
+def fetch(code, last, now):
+    # WIB wall-clock midnight. Exclude today's candle until 16:25 WIB.
+    end = ((now + WIB - (16*3600 + 25*60)) // DAY + 1)*DAY
+    start = last - 7*DAY if last else end - 730*DAY
+    def query(first):
+        return request_chart(code, f"period1={first-WIB}&period2={end-WIB}&interval=1d&events=splits")
+    chart = query(start)
+    if last and (chart.get("events") or {}).get("splits"):
+        with connection() as db:
+            start = db.execute("SELECT min(session) FROM daily_yahoo WHERE code=?",(code,)).fetchone()[0]
+        chart = query(start)
+    rows = {}
+    for b in normalize(chart,now,multi=True):
+        day = b['time']//DAY*DAY
+        if start <= day < end and datetime.fromtimestamp(day,timezone.utc).weekday()<5:
+            rows[day] = (code,day,b['open'],b['high'],b['low'],b['close'],b['volume'])
+    if not rows or (last and max(rows)<last):
+        raise ValueError('no recent candle')
+    return list(rows.values())
+
+
+def sync(codes, now):
+    init()
+    with connection() as db:
+        latest = dict(db.execute('SELECT code,max(session) FROM daily_yahoo GROUP BY code'))
+    stop = threading.Event()
+    def load(code):
+        if stop.is_set():
+            return code, [], 'Batas Yahoo'
+        try:
+            return code, fetch(code,latest.get(code),now), ''
+        except HTTPError as exc:
+            if exc.code == 429:
+                stop.set()
+            return code, [], f'HTTP {exc.code}'
+        except (TransportError,OSError):
+            return code, [], 'Jaringan'
+        except (TypeError,ValueError,KeyError,IndexError,OverflowError):
+            return code, [], 'Data tidak valid atau kosong'
+    state.update(done=0,total=len(codes),message='Mengunduh')
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        for code, rows, note in workers.map(load,codes):
+            with connection() as db:
+                db.executemany("""INSERT INTO daily_yahoo VALUES(?,?,?,?,?,?,?)
+                  ON CONFLICT(code,session) DO UPDATE SET open=excluded.open,high=excluded.high,
+                  low=excluded.low,close=excluded.close,volume=excluded.volume""",rows)
+                db.execute('INSERT OR REPLACE INTO daily_checks VALUES(?,?,?)',(code,now,note))
+            state['done'] += 1
+    state['message'] = 'Batas Yahoo tercapai' if stop.is_set() else 'Selesai'
+
+
+def job(codes):
+    try:
+        sync(codes,int(time.time()))
+    except Exception:
+        state['message'] = 'Pembaruan terhenti; periksa log server'
+        raise
+    finally:
+        lock.release()
+
+
+@router.post('/api/history')
+def start(request:Request):
+    if request.headers.get('x-sahamlens')!='history' or request.headers.get('sec-fetch-site','same-origin')!='same-origin':
+        raise HTTPException(403,'Gunakan terminal lokal')
+    codes = ['IHSG',*universe()]
+    if not lock.acquire(False):
+        raise HTTPException(409,'Masih berjalan')
+    threading.Thread(target=job,args=(codes,)).start()
+    return {'total':len(codes)}
+
+
+@router.get('/api/history')
+def status():
+    init()
+    with connection() as db:
+        rows = db.execute('SELECT code,count(*),max(session) FROM daily_yahoo GROUP BY code').fetchall()
+        errors = dict(db.execute("SELECT code,note FROM daily_checks WHERE note!=''"))
+    index = next((t for c,n,t in rows if c=='IHSG'),None)
+    stocks = [(n,t) for c,n,t in rows if c!='IHSG']
+    return dict(state,running=lock.locked(), errors=errors, stocks=len(stocks), bars=sum(n for n,t in stocks),
+                aligned=sum(t==index for n,t in stocks), session=time.strftime('%Y-%m-%d',time.gmtime(index)) if index else None)
+
+
+@router.get('/api/history/{code}')
+def candles(code:str):
+    init()
+    with connection() as db:
+        rows = db.execute('SELECT session,open,high,low,close,volume FROM daily_yahoo WHERE code=? ORDER BY session',(code,)).fetchall()
+    return [dict(zip(('time','open','high','low','close','volume'),r)) for r in rows]
+
+
+if __name__=='__main__':
+    sync(['IHSG',*universe()],int(time.time()))
+    print(status())
