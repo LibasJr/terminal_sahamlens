@@ -3,7 +3,10 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 
+from feed import router
+
 app = FastAPI()
+app.include_router(router)
 
 @app.post("/api/bars")
 async def bars(request: Request):
@@ -36,4 +39,5 @@ async def bars(request: Request):
     return result
 
 app.mount("/",StaticFiles(directory="dist",html=True))
+
 

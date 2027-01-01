@@ -1,6 +1,6 @@
-# SahamLens 0.3
+# SahamLens 0.4
 
-Terminal desktop pribadi berbasis React, TypeScript, Lightweight Charts dan FastAPI. Data bawaan sintetis. Tidak mengirim order atau mengambil harga live.
+Terminal desktop pribadi berbasis React, TypeScript, Lightweight Charts dan FastAPI. Data bawaan sintetis. Tidak mengirim order.
 
 ## Menjalankan di Windows
 
@@ -15,6 +15,16 @@ python -m venv .venv
 ```
 
 Buka http://127.0.0.1:8000 untuk impor. Untuk simulasi tanpa server cukup buka dist/SahamLens.html setelah build. npm run dev hanya untuk UI simulasi. Ctrl+K mencari kode saham. Watchlist dan rencana disimpan per origin browser, sehingga data dari file lokal dan server terpisah.
+
+## Pantau IDX
+
+Buka http://127.0.0.1:8000/?idx=1 setelah menjalankan server atau pilih Sumber data → Pantau IDX. Masukkan hingga 12 kode empat huruf, misalnya BBCA,BBRI,BMRI. IHSG disertakan otomatis. Mode ini mengirim kode ke Yahoo Finance melalui FastAPI lokal. Daftar pilihan berlaku selama sesi halaman.
+
+Endpoint GET /api/market?symbols=BBCA,BBRI mengambil chart Yahoo 1 menit untuk sesi terakhir, menyaring menit yang masih berjalan menurut jam server dan menampilkan waktu awal candle WIB. Browser meminta pembaruan setiap 60 detik selama halaman terbuka. Cache per simbol 45 detik atau 120 detik setelah gagal. Sumber dapat tertunda, direvisi atau dibatasi dan tidak menjamin data real-time. Jam komputer perlu akurat. Tidak ada penyesuaian kalender bursa.
+
+Sinyal per saham dijeda jika umur sejak akhir candle melebihi 120 detik, ada waktu masa depan, atau pembaruan gagal. Butuh 21 menit berurutan termasuk candle terakhir. Ringkasan online hanya mencakup simbol yang berhasil dimuat. Periksa tanggal tiap simbol karena sesi terakhir bisa berbeda. Heatmap menunjukkan saham pantauan, bukan indeks sektoral. Net asing, antrean dan running trade hanya tersedia dalam simulasi.
+
+Uji adapter tanpa koneksi dengan python -m unittest test_feed.
 
 ## CSV historis
 
@@ -34,3 +44,4 @@ Signal mengevaluasi candle terakhir tiap kode. RVOL membandingkan volume dengan 
 Kalkulator posisi beli memakai 100 saham per lot, biaya total dan selisih eksekusi per saham yang diisi pengguna. Jurnal menyimpan rencana saja. Strategi belum diuji untuk transaksi riil.
 
 [Lightweight Charts™ © TradingView, Inc.](https://www.tradingview.com/)
+

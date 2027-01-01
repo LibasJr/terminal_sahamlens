@@ -376,3 +376,71 @@ a {
     padding-block: 10px;
   }
 }
+.notice {
+  border: 1px solid #34465a;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 7px;
+  color: #b7cce0;
+}
+.notice em {
+  font-style: normal;
+  color: #ffbe56;
+  margin-left: 12px;
+}
+.tiles {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  height: calc(100% - 40px);
+}
+.tiles button {
+  border: none;
+  text-align: left;
+  font-weight: 600;
+  padding: 7px;
+}
+.tiles strong {
+  display: block;
+  font-size: 19px;
+}
+.tiles small {
+  font-size: 11px;
+  color: white;
+  border: 0;
+  padding: 0;
+}
+.setup {
+  background: #102537;
+  border: 1px solid #315267;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 13px;
+}
+.source {
+  color: var(--c);
+  white-space: nowrap;
+}
+.scan .reason {
+  font-size: 16px;
+}
+.scan section p {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid #26394a;
+}
+.scan section p.reason {
+  padding: 10px;
+}
+@media (max-width: 1300px) {
+  header input {
+    width: 32%;
+  }
+}
+@media (max-width: 600px) {
+  .tiles {
+    grid-template-columns: 1fr 1fr;
+    height: auto;
+  }
+}
