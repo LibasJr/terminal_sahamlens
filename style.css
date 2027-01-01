@@ -3,14 +3,14 @@
 }
 body {
   margin: 0;
-  background: #070f1b;
-  color: #f5f7fc;
+  background: #080d14;
+  color: #e6edf5;
   font:
-    15px/1.4 "Segoe UI",
+    13px/1.4 Inter, "Segoe UI",
     sans-serif;
   font-variant-numeric: tabular-nums;
-  --line: #35485e;
-  --c: #12ecf4;
+  --line: #243040;
+  --c: #38bdf8;
 }
 header,
 nav button,
@@ -104,7 +104,7 @@ main {
 section {
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: linear-gradient(135deg, #0e1928, #09111d);
+  background: #111923;
   padding: 14px;
   overflow: auto;
   position: relative;
@@ -808,4 +808,77 @@ nav button:last-child {
   table {
     font-size: 11px;
   }
+}
+
+/* Midnight Terminal · shared market shell */
+@media screen {
+  header, nav, .phase, .pair { background: #0d131c; }
+  header strong { font-size: 19px; letter-spacing: -.5px; }
+  header strong svg { color: var(--c); width: 25px; height: 30px; }
+  header input { max-width: 370px; }
+  .marketIndex, nav button { white-space: nowrap; }
+  nav button b { margin-left: auto; }
+  nav button.active, .rail button[aria-pressed=true] {
+    background: #122b40; border-color: transparent; color: var(--c);
+    box-shadow: inset 3px 0 var(--c);
+  }
+  input, select, button, mark, small { border-radius: 4px; padding: 6px 10px; }
+  mark { background: #261f13; border-color: #584525; color: #f5b942; font-size: 11px; }
+  section { border-radius: 5px; padding: 11px; }
+  .grid, .stats { gap: 9px; margin: 9px 0; }
+  h1, h2 { margin-bottom: 8px; }
+  h1 { font-size: 21px; }
+  h2 { font-size: 15px; }
+  small { font-size: 11px; padding: 2px 6px; }
+  table { font-size: 13px; }
+  td, .marketIndex, .stats h1, .rail button, input[type=number] {
+    font-family: 'JetBrains Mono', Consolas, monospace;
+  }
+  th { background: #182330; color: #a8b9ca; font-size: 12px; }
+  .gain { color: #00d69d; background: #10312d; }
+  .loss { color: #ff7c89; background: #371e29; }
+  .stats section { color: #a8b9ca; }
+  .stats h1 { color: #e6edf5; font-size: 22px; margin-bottom: 0; }
+  .bar, .notice, .phase, .pair { border-radius: 4px; padding: 6px 10px; margin-bottom: 7px; }
+  .notice { font-size: 12px; border-left: 2px solid #f5b942; }
+  .phase button, .broker { padding: 4px 9px; }
+  .scan td { padding: 6px 4px; }
+  .scan section p { margin: 4px 0; padding: 5px 0; gap: 8px; }
+  .tools { gap: 6px; margin-bottom: 8px; }
+  .indicator { margin: 5px 0; }
+  .primary { padding: 9px; }
+  .primary:hover { background: #7dd3fc; color: #051119; }
+  .workHead { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 9px 0; }
+  .workHead > * { margin: 0; }
+  .workHead .broker { margin-left: auto; }
+  .rail { grid-column: 1 / -1; padding: 8px; }
+  .rail > div { display: flex; overflow: auto; gap: 4px; }
+  .rail button { white-space: nowrap; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .rail button span:first-child { font-weight: 700; }
+  .rail > button { margin-top: 6px; color: var(--c); }
+  footer { padding: 7px 0; border-top: 1px solid var(--line); }
+}
+@media screen and (min-width: 1021px) {
+  header { height: 52px; gap: 14px; padding: 0 16px; }
+  main { padding: 9px 12px; }
+  .stats + .grid .plot { height: clamp(195px, 27vh, 370px); }
+  .tiles button { padding: 3px 8px; line-height: 1.2; }
+  .tiles small { padding: 0; }
+  .tiles strong { font-size: 17px; }
+  .bottom td { padding-block: 2px; }
+  .scan td { padding-block: 5px; }
+  .work .plot { height: clamp(360px, 45vh, 620px); }
+  .scan .plot { height: clamp(155px, 22vh, 320px); }
+}
+@media screen and (min-width: 1251px) {
+  header { position: sticky; top: 0; z-index: 10; }
+  nav { top: 52px; width: 156px; padding: 8px; }
+  nav button { margin: 3px 0; padding: 9px; gap: 8px; }
+  nav svg { width: 17px; }
+  main { margin-left: 156px; }
+  .work { grid-template-columns: 212px minmax(0, 1fr) 305px; }
+  .rail { grid-column: auto; display: flex; flex-direction: column; }
+  .rail > div { display: block; height: 0; flex: 1; }
+  .rail button { width: 100%; justify-content: space-between; padding: 7px 4px; border: none; background: transparent; }
+  .rail button:hover { background: #1b3044; }
 }

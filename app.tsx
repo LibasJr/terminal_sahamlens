@@ -36,8 +36,8 @@ type Bar = {
 type Market = Record<string, Bar[]>;
 const fmt = (x: number) =>
   x.toLocaleString("id-ID", { maximumFractionDigits: 2 });
-const green = "#20e28d",
-  red = "#ff606e";
+const green = "#00d69d",
+  red = "#ff5364";
 const codes = [
   "BBCA",
   "BBRI",
@@ -122,7 +122,7 @@ function Plot({
   useEffect(() => {
     const chart = createChart(ref.current!, {
       autoSize: true,
-      layout: { background: { color: "#09121e" }, textColor: "#cedae8" },
+      layout: { background: { color: "#111923" }, textColor: "#a8bacd" },
       grid: {
         vertLines: { color: "#203043" },
         horzLines: { color: "#203043" },
@@ -843,7 +843,7 @@ function App() {
         <strong>
           <svg viewBox="0 0 40 48" width="39" height="44" aria-hidden="true">
             <path
-              fill="#0de7ed"
+              fill="currentColor"
               d="M36 5 15 19l17 8v7L9 48 0 43l22-13-17-8v-7L28 1z"
             />
           </svg>{" "}
@@ -852,7 +852,7 @@ function App() {
         <input
           ref={search}
           list="codes"
-          placeholder="⚲   Cari saham…      Ctrl K"
+          aria-label="Cari saham" placeholder="Cari saham…                       Ctrl K"
           onChange={(e) => {
             const k = e.target.value.toUpperCase();
             if (Object.hasOwn(market, k)) {
@@ -866,6 +866,9 @@ function App() {
             <option key={x.code}>{x.code}</option>
           ))}
         </datalist>
+        {online && !!benchmark.length && (
+          <span className="marketIndex">IHSG <b>{fmt(benchmark.at(-1)!.close)}</b></span>
+        )}
         <mark>
           <FlaskConical size={17} />
           {feed ? "YAHOO · ±10m" : sim ? "SIMULASI" : origin + " HISTORIS"}
@@ -897,7 +900,8 @@ function App() {
               onClick={() => open(i, s.code)}
             >
               <Icon size={20} />
-              {pages[i]}
+              {i === 2 ? "Pusat Sinyal" : pages[i]}
+              {i === 2 && signals.length > 0 && <b>{signals.length}</b>}
             </button>
           );
         })}
@@ -1256,7 +1260,7 @@ function App() {
             {(page === 1 || page === 2) && (
               <div className={"grid scan p" + page}>
                 <div>
-                  <h1>{page === 1 ? "Scanner Saham" : "Kandidat sesi"}</h1>
+                  <h1>{page === 1 ? "Scanner Saham" : "Pusat Sinyal"}</h1>
                   <div className="tools">
                     {["Semua", ...active].map((x) => (
                       <button
@@ -1349,6 +1353,16 @@ function App() {
                     )}
                   </section>
                 </div>
+                {page === 2 && !rows.length && online && (
+                  <section className="sessionReview">
+                    <h2>Validasi data sesi</h2>
+                    <p>IHSG <b>{benchmark.length ? stamp(benchmark.at(-1)!) + " WIB" : "—"}</b></p>
+                    <p>Data tertunda atau belum terkonfirmasi <b>{all.filter(x => stale(x.z)).length} / {all.length}</b></p>
+                    <h2>Waktu candle terakhir</h2>
+                    {all.slice(0, 6).map(x => <p key={x.code}>{x.code}<span>{stamp(x.z)} WIB</span></p>)}
+                    <button className="primary" onClick={() => open(1)}>Periksa di Scanner →</button>
+                  </section>
+                )}
                 {!!rows.length && (
                   <section>
                     {title}
@@ -1411,9 +1425,7 @@ function App() {
             )}
             {page === 3 && (
               <>
-                {title}
-                {stockbitLink}
-                {switcher}
+                <div className="workHead">{title}{switcher}{stockbitLink}</div>
                 <section className="pair">
                   <div>
                     <b>Teknikal · 1m</b>
@@ -1431,6 +1443,20 @@ function App() {
                   </div>
                 </section>
                 <div className="grid work">
+                  <section className="rail">
+                    <h2>Pantauan</h2>
+                    <div>
+                      {all.filter(x => fav.includes(x.code) || x.code === s.code)
+                        .concat(all.filter(x => !fav.includes(x.code) && x.code !== s.code).slice(0, 10))
+                        .map(x => (
+                          <button key={x.code} aria-pressed={x.code === s.code} onClick={() => pick(x.code)}>
+                            <span>{fav.includes(x.code) && <Star size={11} />} {x.code}</span>
+                            {fmt(x.p)}{delta(x.d)}
+                          </button>
+                        ))}
+                    </div>
+                    <button onClick={() => open(1)}>Scanner →</button>
+                  </section>
                   <section>
                     <div className="tools">
                       {[1, 5, 15, 30, 60].map((x) => (
