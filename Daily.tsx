@@ -3,7 +3,9 @@ import { Download, RefreshCw, Star, Printer } from "lucide-react";
 import { rank, reference, score, pct, type Base, type Rating } from "./rating";
 import { evaluate } from "./ranking";
 import type { Input } from "./rating";
+import { context } from "./context";
 type Snapshot = {
+  research?: ReturnType<typeof context>;
   evaluation?: ReturnType<typeof evaluate>;
   unknownBoards?: number;
   base: Base;
@@ -195,6 +197,7 @@ export default function Daily({
       if (signal.aborted) return;
       const out = {
         rows: rank(rows),
+        research: context(index, inputs, base.date),
         evaluation: evaluate(index, inputs, base.date),
         unknownBoards: keys.filter(k => !boards[k]?.board).length,
         miss: miss.sort(),
@@ -362,6 +365,25 @@ export default function Daily({
               <p>Beli saat buka H+1 · jual saat tutup H+n · biaya 0,15% / 0,25% · tanpa slippage. Sampel tumpang tindih, bobot sama. Sesi dengan anggota kurang tidak diuji; harga transaksi tak lengkap melewatkan seluruh grup.</p>
             </details>
           </section>}
+          {data.research && <div className="grid">
+            <section>
+              <h2>Rotasi sektor · {data.research.covered}/{data.size} saham</h2>
+              <table><thead><tr><th>Sampel</th><th>5 sesi lalu</th><th>5 terbaru</th><th>Δ poin %</th></tr></thead>
+                <tbody>{data.research.rotation.map(g => <tr key={g.name}>
+                  <td>{g.name} · {g.codes.join(", ")}</td><td>{pct(g.prior)}</td><td>{pct(g.recent)}</td>
+                  <td className={g.change >= 0 ? "gain" : "loss"}>{fmt(g.change)}</td>
+                </tr>)}</tbody></table>
+              <p>Perubahan rata-rata imbal hasil dua periode berurutan, bobot sama. Kelompok internal, bukan indeks sektoral. Kode tanpa pemetaan atau harga pembanding dilewati.</p>
+            </section>
+            <section>
+              <h2>Kalender aksi korporasi · {data.research.fetched}/{data.size} kode</h2>
+              <a href="https://web.ksei.co.id/ksei-calendar" target="_blank" rel="noreferrer">Jadwal resmi mendatang di KSEI ↗</a>
+              <div style={{maxHeight:175,overflow:"auto"}}>
+                {data.research.events.map((e,i) => <p className="metric" key={i}>{e.date} <b>{e.code}</b> {e.kind}</p>)}
+              </div>
+              <p>Yahoo · riwayat 6 bulan. Tanggal ex bukan tanggal pembayaran. Daftar kosong bukan bukti tidak ada aksi.</p>
+            </section>
+          </div>}
           <div className="grid ranked">
             <section>
               <h2>Peringkat pantauan</h2>
@@ -460,6 +482,11 @@ export default function Daily({
                 <h1>
                   <b>{r.code}</b>　{fmt(r.total)} <small>/ 100</small>
                 </h1>
+                {data.research && <div>
+                  <h2>Valuasi indikatif · FY {r.year}</h2>
+                  <p>PER <b>{r.valuation?.per ? fmt(r.valuation.per)+"×" : "—"}</b>　PBV <b>{r.valuation?.pbv ? fmt(r.valuation.pbv)+"×" : "—"}</b></p>
+                  <p>Harga tutup × saham akhir tahun / laba atau ekuitas. Hanya IDR, penyebut positif. Periksa perubahan jumlah saham. Tidak masuk skor.</p>
+                </div>}
                 {[r.technical, r.fundamental].map((items, i) => (
                   <div key={i}>
                     <h2>

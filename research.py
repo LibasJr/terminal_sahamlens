@@ -4,7 +4,7 @@ import math
 import os
 import re
 import time
-from datetime import date
+from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -14,7 +14,7 @@ from feed import pool, request_chart, normalize
 
 router = APIRouter()
 cache = {}
-fields = ["TotalRevenue","NetIncome","StockholdersEquity","TotalAssets","BasicEPS","OperatingCashFlow"]
+fields = ["TotalRevenue","NetIncome","StockholdersEquity","TotalAssets","BasicEPS","OperatingCashFlow","OrdinarySharesNumber"]
 
 
 def annual(code):
@@ -55,6 +55,22 @@ def bank(code):
                 and x["observed_date"]<=date.today().isoformat() and x["source_url"].startswith("https://")]
 
 
+def actions(chart):
+    rows = []
+    events = chart.get("events") or {}
+    for key, label in [("dividends", "Ex-dividen"), ("splits", "Stock split")]:
+        group = events.get(key) if isinstance(events, dict) else None
+        if not isinstance(group, dict):
+            continue
+        for event in group.values():
+            try:
+                day = datetime.fromtimestamp(event["date"], timezone(timedelta(hours=7)))
+                rows.append(dict(date=day.date().isoformat(), kind=label))
+            except (KeyError, TypeError, ValueError, OverflowError, OSError):
+                continue
+    return rows
+
+
 @router.get("/api/research/{code}")
 def research(code:str):
     if not re.fullmatch("[A-Z]{4}",code):
@@ -62,8 +78,13 @@ def research(code:str):
     if code in cache and cache[code][0]>time.time():
         return cache[code][1]
     out = {"code":code,"annual":[],"bank":[],"daily":[]}
-    for key,fn in [("annual",annual),("bank",bank),
-                   ("daily",lambda k:normalize(request_chart(k,"range=6mo&interval=1d"),time.time(),multi=True))]:
+    def daily(k):
+        chart = request_chart(k, "range=6mo&interval=1d&events=div%2Csplits")
+        bars = normalize(chart, time.time(), multi=True)
+        out["events"] = actions(chart)
+        return bars
+
+    for key,fn in [("annual",annual),("bank",bank),("daily",daily)]:
         if code=="IHSG" and key!="daily":
             continue
         try:

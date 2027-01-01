@@ -1,4 +1,21 @@
 import { test } from "node:test";
+import { context } from "./context.ts";
+import { valuation } from "./rating.ts";
+test("Fiscal shares, positive denominators and rupiah only", () => {
+  const y = {currency:"IDR", OrdinarySharesNumber:10, NetIncome:50, StockholdersEquity:500};
+  assert.deepEqual(valuation(100,y), { per:20, pbv:2 });
+  assert.equal(valuation(100,{...y,currency:"USD"}),null);
+  assert.equal(valuation(100,{...y,NetIncome:-1}).per,null);
+  assert.equal(valuation(100,{...y,OrdinarySharesNumber:0}),null);
+});
+test("Sector cohorts use exact session boundaries, exclude unavailable peers and future prices", () => {
+  const daily = bench.map((b,i)=>({...b,close:i<5?100:i<10?125:i===10?150:999}));
+  const result=context(bench,[{code:"BBCA",daily},{code:"BBRI",daily:daily.filter((_,i)=>i!==5)},
+    {code:"XXXX",daily},{code:"BMRI",daily:bench}],"2026-02-11");
+  assert.equal(result.covered,2);
+  assert.equal(result.rotation[0].prior,12.5);
+  assert.ok(Math.abs(result.rotation[0].change+2.5)<1e-8);
+});
 import { evaluate } from "./ranking.ts";
 const bench = Array.from({length:26}, (_,i) => ({open:100,close:100,high:101,low:99,volume:100,time:Date.UTC(2026,1,i+1,9)/1000}));
 const group = Array.from({length:10}, (_,i) => ({ code:`T${i}`, annual:[], daily:bench.map((b,j) => j === 25 ? {...b,close:i<5 ? 90 : 110,high:110,low:90} : b) }));

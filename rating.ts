@@ -3,6 +3,7 @@ import { trend, type Candle } from "./engine.ts";
 export type Annual = {
   end: string;
   currency: string;
+  OrdinarySharesNumber?: number;
   NetIncome?: number;
   StockholdersEquity?: number;
 };
@@ -10,6 +11,7 @@ export type Input = {
   code: string;
   daily: Candle[];
   annual: Annual[];
+  events?: { date: string; kind: string }[];
   board?: string;
 };
 export const day = (time: number) =>
@@ -94,6 +96,13 @@ export function technicalScore(input: Input, base: Base) {
   const tech = technical.reduce((n, x) => n + x[2], 0);
   return { bars, last, delta, technical, tech, high, low, ratio, vs };
 }
+export function valuation(price: number, y: Annual) {
+  const n = y.OrdinarySharesNumber;
+  if (y.currency !== "IDR" || !n || n <= 0 || !Number.isFinite(price*n) || price <= 0) return null;
+  const multiple = (value?: number) => value && value > 0 && Number.isFinite(value) ? price*n/value : null;
+  return { per: multiple(y.NetIncome), pbv: multiple(y.StockholdersEquity) };
+}
+
 export function score(input: Input, base: Base) {
   const { code, annual } = input;
   const { bars, last, delta, technical, tech, high, low, ratio, vs } = technicalScore(input, base);
@@ -152,6 +161,7 @@ export function score(input: Input, base: Base) {
     code,
     price: last.close,
     risk: riskLevels(bars),
+    valuation: valuation(last.close, y),
     delta,
     tech,
     fund,
