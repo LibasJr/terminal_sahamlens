@@ -12,6 +12,7 @@ from research import router as research_api
 import asyncio, os
 from contextlib import asynccontextmanager
 from issuers import refresh
+import virtual
 
 
 @asynccontextmanager
@@ -21,16 +22,20 @@ async def lifespan(app):
             await asyncio.sleep(21600 if os.getenv("IDX_CSV_URL") else 60)
             await asyncio.to_thread(refresh)
     await asyncio.to_thread(refresh)
+    virtual.init()
+    paper = asyncio.create_task(virtual.scheduler())
     task = asyncio.create_task(watch())
     try:
         yield
     finally:
+        paper.cancel()
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        await asyncio.gather(task,paper, return_exceptions=True)
 
 
 app = FastAPI(lifespan=lifespan)
 from history import router as history_api
+app.include_router(virtual.router)
 app.include_router(history_api)
 app.include_router(research_api)
 app.include_router(router)

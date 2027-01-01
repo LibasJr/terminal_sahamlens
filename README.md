@@ -1,4 +1,22 @@
-# SahamLens 0.17
+# SahamLens 0.18
+
+## Demo Trade
+
+Jalankan server di 127.0.0.1, lalu buka menu **Demo Trade** atau /?virtual=1. Pada penggunaan pertama, buat satu akun lokal dengan kata sandi khusus minimal 10 karakter. Akun langsung masuk setelah dibuat. Sesi berlaku delapan jam dan login baru menggantikan sesi sebelumnya. Tombol Keluar menutup sesi. Data akun, posisi, jurnal dan hasil strategi disimpan dalam .local/market.sqlite3. Jangan publikasikan database. Login melindungi menu dan API virtual di komputer lokal. Pengguna yang bisa membaca berkas SQLite tetap dapat mengakses data di dalamnya.
+
+Saldo awal Rp100.000.000 virtual. Beli atau jual dalam lot berisi 100 saham. Harga acuan adalah penutupan Yahoo terakhir yang tersedia untuk sesi IHSG tersebut. Lihat tanggalnya sebelum transaksi. Harga yang berubah atau tidak tersedia membuat order ditolak. Simulasi langsung mencatat transaksi tanpa mengirim order ke broker. Fee simulasi beli 0,15%, jual 0,25%, ditambah slippage 0,10% per sisi. Biaya masuk termasuk dalam harga rata-rata. Nilai posisi terbuka memakai harga penutupan sebelum biaya jual. SL dan TP manual hanya penanda visual. Riwayat menampilkan 100 transaksi terakhir.
+
+## Validasi 2027
+
+Gunakan Node.js 24 dan server Python yang tetap berjalan. Pada 2027, server mencoba sinkronisasi Yahoo sekali per hari Senin sampai Jumat mulai pukul 17.00 WIB. Setiap menit server mengecek arsip untuk sesi baru. Jika server mati, perbarui riwayat melalui Scanner saat kembali. Sesi yang diproses belakangan merupakan pemutaran ulang data historis. Periksa status di Demo Trade → Validasi 2027. Jika cakupan terlalu rendah atau candle posisi hilang, proses menunggu data lengkap. Belum ada hasil sampai tersedia sesi 2027. Arsip lama hanya dipakai untuk indikator.
+
+Empat akun terpisah, masing-masing Rp10 juta, mengikuti parameter v0.17. Tiga memakai Dasar + filter dengan limit 0,5 ATR dan trailing stop 1 / 1,5 / 2 ATR. Satu memakai Koreksi volume rendah dengan limit 1 ATR dan stop 2 ATR. Setiap lima sesi pilih lima saham, risiko 0,5% per posisi, alokasi maksimal 20%. Limit berlaku sesi berikutnya. Low harus menembus limit. Jika pembukaan lebih rendah, pakai harga pembukaan. Stop hanya naik setelah penutupan. Gap melewati stop memakai harga pembukaan. Posisi ditutup paling lambat sesi kelima. Tidak ada simulasi antrean, meterai atau dividen.
+
+## Membaca grafik
+
+S/R menunjukkan harga terendah dan tertinggi dari 20 candle sebelum candle terakhir. Entry, SL dan TP mengikuti Rencana Transaksi di Workspace dan posisi atau isian di Demo Trade. Pada Dashboard dan Scanner, buka **Apa arti tinggi, rendah, dan netral?**. Tinggi berarti harga berada pada seperempat teratas rentang sesi dan di atas harga rata-rata tertimbang volume (VWAP). Rendah berarti seperempat terbawah dan di bawah VWAP. Selain itu netral. Label menggambarkan hari yang ditampilkan dan tidak memprediksi arah berikutnya.
+
+## SahamLens 0.17
 
 ## Evaluasi → Limit & Risiko
 

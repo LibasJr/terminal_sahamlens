@@ -90,7 +90,7 @@ export function shortlist(index: Candle[], inputs: Input[]) {
     );
   return {
     base,
-    eligible: rows.length,
+    eligible: rows.length, quiet:rows.filter(r=>r.ratio<.8&&r.z<0&&r.z>=-2).slice(0,5),
     lists: ruleNames.flatMap((name, i) =>
       [false, true].map((filter) => ({
         rule: name + (filter ? " + filter" : ""),

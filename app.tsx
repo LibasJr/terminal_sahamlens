@@ -1,3 +1,4 @@
+import {DemoTrade,type Levels} from "./DemoTrade"
 import {aggregate,frames,validSeries,cleanMarket} from "./frames"
 import {riskLevels} from "./rating"
 import {floorTick,sizeOrder} from "./limit"
@@ -6,7 +7,7 @@ import ArchivePanel from "./ArchivePanel";
 import HistoryPanel from "./HistoryPanel";
 import IssuerMaster from "./IssuerMaster";
 import {Evaluation} from "./EvaluationPanel"
-import { Newspaper, ChartColumn } from "lucide-react";
+import { Newspaper, ChartColumn, Wallet } from "lucide-react";
 import { useState as state, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -73,19 +74,19 @@ const names = [
 import { phaseAt, sessionState, analyze, triggers, trend } from "./engine";
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 function Plot({
-  data:source,code,
+  data:source,code,levels,
   area:defaultArea = false,
   step:initial = 1,
   vwap = false,
 }: {
-  data: Bar[];code?:string;
+  data: Bar[];code?:string;levels?:Levels;
   area?: boolean;
   step?: number;
   vwap?: boolean;
 }) {
   const [step,interval]=state(initial)
   const [archive,load]=state<{code:string;bars:Bar[]}|null>(null)
-  const [lines,change]=state<string[]>(["EMA 9","EMA 21",...(vwap?["VWAP"]:[])])
+  const [lines,change]=state<string[]>(["EMA 9","EMA 21","S/R",...(vwap?["VWAP"]:[])])
   const historical=step>=1440&&!!code
   useEffect(()=>{
    if(!historical||!code)return
@@ -187,17 +188,32 @@ function Plot({
         for(const price of [30,70])line.createPriceLine({price,color:"#627489",lineWidth:1,lineStyle:2,axisLabelVisible:true})
       }
     }
+    const overlay=chart.addSeries(LineSeries,{visible:true,lineVisible:false,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false,priceFormat:{type:"price",precision:2,minMove:.01}})
+    const guides:[string,number|undefined,string][]=[["Entry",levels?.entry,"#60cfff"],["SL",levels?.sl,"#ff617b"],["TP",levels?.tp,"#27e6a5"]]
+    if(lines.includes("S/R")&&bars.length>=21){
+      const prior=bars.slice(-21,-1)
+      guides.push(["Support",Math.min(...prior.map(x=>x.low)),"#54c7ba"],["Resistance",Math.max(...prior.map(x=>x.high)),"#f7b85a"])
+    }
+    const prices=guides.flatMap(([,p])=>p&&Number.isFinite(p)&&p>0?[p]:[])
+    overlay.setData(bars.map(x=>({time:x.time,value:x.close})))
+    if(prices.length)overlay.applyOptions({autoscaleInfoProvider:(base:()=>import("lightweight-charts").AutoscaleInfo|null)=>{
+      const info=base()
+      if(!info?.priceRange)return info
+      return {...info,priceRange:{minValue:Math.min(...prices,info.priceRange.minValue),maxValue:Math.max(...prices,info.priceRange.maxValue)}}
+    }})
+    for(const [title,price,color] of guides)if(price&&price>0&&Number.isFinite(price))overlay.createPriceLine({title,price,color,lineWidth:1,lineStyle:2,axisLabelVisible:true})
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [data, area, step, lines,showVW]);
+  }, [data, area, step, lines,showVW,levels?.entry,levels?.sl,levels?.tp]);
   return <><div className="switch16 frame17" role="group" aria-label="Timeframe">
-    {frames.filter(([n])=>code||n>=1440).map(([n,label])=><button key={n} aria-pressed={step===n} onClick={()=>interval(n)}>{label}</button>)}
+    {frames.filter(([n])=>(code&&initial<1440)||n>=1440).map(([n,label])=><button key={n} aria-pressed={step===n} onClick={()=>interval(n)}>{label}</button>)}
   </div><div className="switch16 frame17" role="group" aria-label="Jenis grafik">
-    {["EMA 9","EMA 21","RSI 14","Stop ATR",...(step<1440?["VWAP"]:[])].map((name,i)=><button key={name} style={lines.includes(name)?{color:["#54caff","#c593ff","#63dfbc","#ff737a","#ffc735"][i]}:{}} aria-pressed={lines.includes(name)} onClick={()=>change(lines.includes(name)?lines.filter(x=>x!==name):[...lines,name])}>{name}</button>)}
+    {["EMA 9","EMA 21","RSI 14","Stop ATR",...(step<1440?["VWAP"]:[]),"S/R"].map((name,i)=><button key={name} style={lines.includes(name)?{color:["#54caff","#c593ff","#63dfbc","#ff737a","#ffc735"][i]}:{}} aria-pressed={lines.includes(name)} onClick={()=>change(lines.includes(name)?lines.filter(x=>x!==name):[...lines,name])}>{name}</button>)}
     {["Area","Candlestick"].map((label,i)=><button key={label} aria-pressed={area===(i===0)} onClick={()=>{setArea(i===0);localStorage.setItem("chart16",i===0?"area":"candle")}}>{label}</button>)}
   </div>
   {historical&&<small>{archive?.code!==code?"Memuat arsip…":data.length?"SQLite · "+dayOf(data.at(-1)!.time)+" · periode terakhir bisa parsial":"Riwayat kosong. Sinkronkan arsip di Scanner."}</small>}
   {data.length>0&&aggregate(data,step).length<15&&(lines.includes("RSI 14")||lines.includes("Stop ATR"))&&<small>RSI dan stop ATR perlu 15 candle.</small>}
+  {lines.includes("S/R")&&data.length>0&&<small>{aggregate(data,step).length>=21?"S/R · ekstrem 20 candle sebelumnya":"S/R perlu 21 candle"}</small>}
   {lines.includes("Stop ATR")&&<small>Tutup − 2 × ATR(14) · level indikatif per candle</small>}
   <div className="plot" hidden={!data.length} ref={ref} /></>;
 }
@@ -239,11 +255,11 @@ function store(k: string, v: string[]) {
 }
 function Planner({
   code,
-  p, daily,
+  p, daily,markers,
   save,
 }: {
   code: string;
-  p: number;daily:Bar[];
+  p: number;daily:Bar[];markers:(v:Levels&{code:string})=>void;
   save: (s: string) => void;
 }) {
   const atr=riskLevels(daily)?.atr
@@ -252,6 +268,7 @@ function Planner({
   const [inputs,set]=state([String(p),"","","","",""])
   const [a, b, t, m, r, c] = inputs.map(Number),
     lots = Math.floor(Math.min(m / (a + c), r / (a - b + c)) / 100);
+  useEffect(()=>markers({code,entry:a,sl:b,tp:t}),[code,a,b,t,markers])
   const valid =
     inputs.every((x) => x !== "" && Number.isFinite(+x) && +x >= 0) &&
     b > 0 &&
@@ -315,6 +332,7 @@ function Planner({
 import { DailyBrief, Fundamentals, dayOf, type Report } from "./Research.tsx";
 import { Library } from "./Library";
 function App() {
+  const [guides,markers]=state<Levels&{code:string}>({code:""})
   const [history, records] = state<Market | null>(null),
     [origin, source] = state("CSV");
   const [report, setReport] = state<Report | null>(null),
@@ -339,7 +357,7 @@ function App() {
   }
   const [market, setMarket] = state<Market>({}),
     [page, go] = state(
-      location.search === "?evaluasi=1"?11:location.search === "?report=1"
+      location.search === "?virtual=1"?12:location.search === "?evaluasi=1"?11:location.search === "?report=1"
         ? 10
         : location.search === "?scanner=1"
           ? 1
@@ -563,26 +581,15 @@ function App() {
         cancel: 0,
       };
     const pos = (x.p - lo) / (hi - lo);
+    const high=pos>=.75&&x.p>x.vw, low=pos<=.25&&x.p<x.vw
+    const setup=high?"Harga sedang tinggi":low?"Harga sedang rendah":"Netral"
+    const reason="Pada "+dayOf(x.z.time)+", harga "+k+" bergerak dari Rp"+fmt(lo)+" sampai Rp"+fmt(hi)+". Harga terakhir Rp"+fmt(x.p)+
+      (high?", dekat harga tertinggi hari itu.":low?", dekat harga terendah hari itu.":". Belum masuk kelompok tinggi atau rendah.")
     return {
-      ...x,
-      setup:
-        pos >= 0.75 && x.p > x.vw
-          ? "Zona atas"
-          : pos <= 0.25 && x.p < x.vw
-            ? "Zona bawah"
-            : "Tengah",
-      cancel: 0,
-      reason:
-        "Posisi harga terakhir " +
-        fmt(pos * 100) +
-        "% dari rentang sesi " +
-        fmt(lo) +
-        "–" +
-        fmt(hi) +
-        ". Periksa harga dan antrean di Stockbit sebelum mengambil keputusan.",
+      ...x,setup,reason,cancel:0,
     };
   });
-  const active = online ? ["Zona atas", "Zona bawah"] : triggers;
+  const active = online ? ["Harga sedang tinggi", "Harga sedang rendah"] : triggers;
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -603,6 +610,12 @@ function App() {
     query("");
     m(0);
   }
+  const rangeLegend=online&&<details className="legend18"><summary>Apa arti tinggi, rendah, dan netral?</summary>
+    <div>Bandingkan harga terakhir dengan harga saham yang sama pada hari yang tertera.</div>
+    <div><b>Harga sedang tinggi</b> · Mendekati harga tertinggi hari itu dan di atas rata-rata.</div>
+    <div><b>Harga sedang rendah</b> · Mendekati harga terendah hari itu dan di bawah rata-rata.</div>
+    <div><b>Netral</b> · Belum memenuhi kedua syarat di atas.</div>
+    <div>Ini hanya menunjukkan posisi harga. Harga tinggi belum tentu akan turun. Harga rendah belum tentu akan naik.</div></details>
   const signals = all.filter((x) => active.includes(x.setup));
   const matches =
     page === 4
@@ -654,7 +667,7 @@ function App() {
         <thead>
           <tr>
             {(signal
-              ? ["Waktu", "Kode", "Setup", "Harga", "Perubahan"]
+              ? ["Waktu", "Kode", online?"Harga hari itu":"Setup", "Harga", "Perubahan"]
               : [
                   "Kode",
                   "Harga",
@@ -662,7 +675,7 @@ function App() {
                   "RVOL",
                   "Nilai (Rp)",
                   "Intraday",
-                  "Setup",
+                  online?"Harga hari itu":"Setup",
                 ]
             ).map((x) => (
               <th key={x}>{x}</th>
@@ -706,8 +719,8 @@ function App() {
               {signal && (
                 <td>
                   <span
-                    className={
-                      active.includes(x.setup) ? "setup detected" : "setup"
+                    title={x.reason} className={
+                      x.setup==="Harga sedang rendah"?"setup low18":active.includes(x.setup) ? "setup detected" : "setup"
                     }
                   >
                     {x.setup}
@@ -725,8 +738,8 @@ function App() {
                   </td>
                   <td>
                     <span
-                      className={
-                        active.includes(x.setup) ? "setup detected" : "setup"
+                      title={x.reason} className={
+                        x.setup==="Harga sedang rendah"?"setup low18":active.includes(x.setup) ? "setup detected" : "setup"
                       }
                     >
                       {x.setup}
@@ -816,7 +829,7 @@ function App() {
     "Teknikal",
     "Fundamental",
     "Pengaturan",
-    "Riset Harian","Evaluasi",
+    "Riset Harian","Evaluasi","Demo Trade",
   ];
 
   async function load(file: File) {
@@ -878,7 +891,7 @@ function App() {
           Newspaper,ChartColumn,
           Search,
           Activity,
-          LayoutGrid,
+          LayoutGrid,Wallet,
           Star,
           BookOpen,
           ChartNoAxesCombined,
@@ -886,7 +899,7 @@ function App() {
           BookOpen,
           Settings,
         ].map((Icon, pos) => {
-          const i = pos === 0 ? 0 : pos === 1 ? 10 : pos===2?11:pos-2;
+          const i = pos === 0 ? 0 : pos === 1 ? 10 : pos===2?11:pos===6?12:pos>6?pos-3:pos-2;
           return (
             <button
               key={i}
@@ -918,7 +931,7 @@ function App() {
             <button onClick={() => reload((v) => v + 1)}>Perbarui data</button>
           )}
         </div>
-        {page !== 11 && page !== 10 && (page === 1 || full) && !local && (
+        {page !== 12 && page !== 11 && page !== 10 && (page === 1 || full) && !local && (
           <section className="bar">
             <b>Pasar IDX</b>
             {full ? (
@@ -971,7 +984,7 @@ function App() {
           </section>
         )}
         {issue && !feed && <p>{issue}</p>}
-        {page !== 11 && page !== 10 && feed && (
+        {page !== 12 && page !== 11 && page !== 10 && feed && (
           <div className="notice">
             {issue ||
               (online
@@ -1025,7 +1038,7 @@ function App() {
             </table>
           </details>
         )}
-        {!s && page !==11 && page !== 5 && page !== 9 ? (
+        {!s && page !==12 && page !==11 && page !== 5 && page !== 9 ? (
           <section>
             <h2>
               {!feed || issue || (full && cursor === total)
@@ -1132,6 +1145,7 @@ function App() {
                     </div>
                   </>
                 )}
+                {rangeLegend}
                 <div className="grid bottom">
                   <section>
                     <h2>Saham Teraktif</h2>
@@ -1150,9 +1164,9 @@ function App() {
             {(page === 1 || page === 2) && (
               <div className={"grid scan p" + page}>
                 <div>
-                  <h1>{page === 1 ? "Scanner Saham" : "Pusat Sinyal"}</h1>
+                  <h1>{page === 1 ? "Scanner Saham" : "Pusat Sinyal"}</h1>{rangeLegend}
                   <div className="tools">
-                    {["Semua", ...active].map((x) => (
+                    {["Semua", ...active,...(online&&page===1?["Netral"]:[])].map((x) => (
                       <button
                         key={x}
                         className={filter === x ? "active" : ""}
@@ -1336,12 +1350,12 @@ function App() {
                     <button onClick={() => open(1)}>Scanner →</button>
                   </section>
                   <section>
-                    <Plot data={s.b} code={s.code} vwap />
+                    <Plot data={s.b} code={s.code} levels={guides.code===s.code?guides:undefined} vwap />
                   </section>
                   <Planner
                     key={(online ? "market" : "csv") + s.code}
                     code={s.code}
-                    p={s.p} daily={completed}
+                    p={s.p} daily={completed} markers={markers}
                     save={(line) => {
                       const a = [
                         (online
@@ -1433,6 +1447,7 @@ function App() {
             }
           />
         )}
+        {page===12&&<DemoTrade chart={(code,levels)=><Plot data={[]} code={code} step={1440} levels={levels} />} />}
         {page===11&&<Evaluation/>}
         {page === 10 &&
           (local || !online || running ? (
@@ -1520,7 +1535,7 @@ function App() {
 
           </section>
         )}
-        {s && page !== 11 && page !== 10 && (
+        {s && page !== 12 && page !== 11 && page !== 10 && (
           <footer>
             {online
 
