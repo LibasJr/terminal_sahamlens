@@ -5,6 +5,7 @@ import { evaluate } from "./ranking";
 import type { Input } from "./rating";
 type Snapshot = {
   evaluation?: ReturnType<typeof evaluate>;
+  unknownBoards?: number;
   base: Base;
   rows: Rating[];
   miss: string[];
@@ -195,6 +196,7 @@ export default function Daily({
       const out = {
         rows: rank(rows),
         evaluation: evaluate(index, inputs, base.date),
+        unknownBoards: keys.filter(k => !boards[k]?.board).length,
         miss: miss.sort(),
         size: keys.length,
         base,
@@ -320,6 +322,7 @@ export default function Daily({
                 {pct(data.base.change)}
               </span>{" "}
               sehari
+              {data.base.regime && <p title="Tutup di atas/bawah SMA20 dan arah perubahan 5 sesi">Tren · {data.base.regime}</p>}
             </section>
             <section>
               Cakupan laporan
@@ -344,6 +347,7 @@ export default function Daily({
               Urutan skor gabungan
             </section>
           </div>
+          {!!data.unknownBoards && <p role="status">Papan belum terverifikasi untuk {data.unknownBoards} kode. Periksa IDX_LIST sebelum mengandalkan filter Pemantauan Khusus.</p>}
           {data.evaluation && <section>
             <details>
               <summary>Backtest teknikal · Top 5 / Top 10 · H+1, H+3, H+5</summary>
@@ -477,8 +481,12 @@ export default function Daily({
                 <div className="reason">
                   <b>Rencana observasi</b>
                   <p>
-                    Rentang 20 sesi sebelumnya　{fmt(r.low)} – {fmt(r.high)}
+                    Support / resistance · 20 sesi sebelumnya<br />
+                    {fmt(r.low)} – {fmt(r.high)}
                   </p>
+                  {r.risk && <p>ATR 14 · {fmt(r.risk.atr)}<br />
+                    Batas risiko indikatif · {r.risk.stop === null ? "—" : fmt(r.risk.stop)}<br />
+                    <small>Tutup − 2 × ATR · bukan order, belum dibulatkan ke fraksi harga.</small></p>}
                   {r.price > r.high
                     ? "Harga sudah melewati batas atas. Cek apakah level tersebut bertahan."
                     : r.price < r.low

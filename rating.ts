@@ -21,6 +21,16 @@ export const pct = (n: number) =>
 const fmt = (n: number) =>
   n.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 const ret = (current: number, base: number) => 100 * (current / base - 1);
+export function riskLevels(bars: Candle[]) {
+  const window = bars.slice(-15);
+  if (window.length < 15) return null;
+  const atr = window.slice(1).reduce((sum, b, i) => {
+    const prev = window[i].close;
+    return sum + Math.max(b.high, prev) - Math.min(b.low, prev);
+  }, 0) / 14;
+  const stop = window[14].close - 2 * atr;
+  return { atr, stop: atr > 0 && stop > 0 ? stop : null };
+}
 export function reference(series: Candle[], nowWib: number) {
   const bars = series.filter(
     (b) =>
@@ -30,6 +40,11 @@ export function reference(series: Candle[], nowWib: number) {
   if (bars.length < 6)
     throw Error("Riwayat IHSG kurang. Coba lagi setelah data tersedia.");
   const last = bars.at(-1)!;
+  const mean = bars.slice(-20).reduce((sum,b) => sum + b.close, 0) / 20;
+  const five = ret(last.close, bars.at(-6)!.close);
+  const regime = bars.length < 20 ? "Belum cukup data"
+    : last.close > mean && five > 0 ? "Bullish"
+    : last.close < mean && five < 0 ? "Bearish" : "Sideways";
   if (nowWib - last.time > 7 * 86400)
     throw Error("IHSG lebih dari tujuh hari. Peringkat baru ditunda.");
   return {
@@ -37,7 +52,7 @@ export function reference(series: Candle[], nowWib: number) {
     baseDate: day(bars.at(-6)!.time),
     index: last.close,
     change: ret(last.close, bars.at(-2)!.close),
-    five: ret(last.close, bars.at(-6)!.close),
+    five, regime,
   };
 }
 export type Base = ReturnType<typeof reference>;
@@ -136,6 +151,7 @@ export function score(input: Input, base: Base) {
   return {
     code,
     price: last.close,
+    risk: riskLevels(bars),
     delta,
     tech,
     fund,

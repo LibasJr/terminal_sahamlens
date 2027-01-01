@@ -1,4 +1,10 @@
-# SahamLens 0.8
+# SahamLens 0.9
+
+Riset Harian → Susun laporan → Backtest teknikal. Laporan lama tetap dapat dibaca; susun ulang untuk fitur baru. Sampel berasal dari daftar pilihan saat ini (bias seleksi), bukan seluruh BEI historis. Setiap penutupan, urutkan skor teknikal, lalu keunggulan 5 sesi vs IHSG dan kode. Fundamental tidak digunakan karena tanggal publikasi historis belum terverifikasi. Jangan tafsirkan sebagai validasi skor gabungan 65/35.
+
+Top 5/10 berbobot sama; beli buka H+1, jual tutup H+1/3/5 mengikuti tanggal IHSG. Neto = jual × 0,9975 / (beli × 1,0015) − 1. Tanpa slippage, dividen, atau simulasi antrean. Return grup dirata-ratakan, bukan dikompaun. Sampel dapat bertumpang tindih. Harga/volume masuk atau keluar hilang: lewati grup tanpa mengganti saham. Data Yahoo bisa direvisi atau tidak lengkap.
+
+Tren IHSG bullish bila tutup > SMA20 dan perubahan 5 sesi positif; bearish bila keduanya berlawanan dengan bullish, selain itu sideways. Support/resistance adalah ekstrem 20 sesi sebelumnya. ATR memakai rata-rata sederhana true range 14 sesi termasuk gap. Batas tutup − 2 ATR hanya ilustrasi, tidak digunakan dalam backtest atau dikirim ke broker.
 
 Terminal desktop pribadi berbasis React, TypeScript, Lightweight Charts dan FastAPI. Data bawaan sintetis. Tidak mengirim order.
 

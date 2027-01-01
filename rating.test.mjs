@@ -16,7 +16,7 @@ test("No substitution for missing exit; no unfinished sessions", () => {
   assert.equal(evaluate(bench,group.slice(0,9),"2026-02-26")[5].count,0);
 });
 import assert from "node:assert/strict";
-import { score, rank, reference } from "./rating.ts";
+import { score, rank, reference, riskLevels } from "./rating.ts";
 
 const daily = Array.from({ length: 22 }, (_, i) => ({
   time: Date.UTC(2026, 1, i + 1, 9) / 1000,
@@ -37,6 +37,20 @@ const annual = [
   { currency: "IDR", end: "2024-12-31", NetIncome: 15, StockholdersEquity: 90 },
 ];
 const sample = { code: "TEST", daily, annual };
+test("ATR includes gaps; zero range does not suggest a stop", () => {
+  assert.deepEqual(riskLevels(daily), { atr:2, stop:117 });
+  const gap = [...daily.slice(0,-1), { ...daily.at(-1), high:140,low:138,close:139 }];
+  assert.equal(riskLevels(gap).atr, (13*2+20)/14);
+  assert.equal(riskLevels(bench.map(b=>({...b,high:100,low:100}))).stop,null);
+  assert.equal(riskLevels(daily.slice(0,14)),null);
+});
+test("IHSG regime requires SMA20 and five-session direction", () => {
+  assert.equal(base.regime,"Bullish");
+  const now = daily.at(-1).time+8*3600;
+  assert.equal(reference(daily.map(b=>({...b,close:300-b.close})),now).regime,"Bearish");
+  assert.equal(reference(daily.map(b=>({...b,close:100})),now).regime,"Sideways");
+  assert.equal(reference(daily.slice(-10),now).regime,"Belum cukup data");
+});
 test("Prior close is used through 16:24 WIB; old data rejected", () => {
   const t = daily.at(-1).time;
   assert.equal(reference(daily, t + 7 * 3600 + 24 * 60).date, "2026-02-21");
