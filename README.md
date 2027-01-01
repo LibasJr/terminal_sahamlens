@@ -1,4 +1,8 @@
-# SahamLens 0.10
+# SahamLens 0.11
+
+Walk-forward terpisah dari eksperimen 0.10. Jendela bergeser 8 grup latih / hingga 3 uji, tiap grup lima sesi tanpa tumpang tindih. Pilih jarak stop/target ATR14 dari neto rata-rata grup latih, seri memilih 2:4. ATR ditetapkan saat sinyal, bukan trailing. Saham likuid memakai proksi harga tutup × volume; ukuran posisi sama tanpa pembulatan lot. Gap melewati stop memakai buka; gap positif dibatasi target. Sisa hasil exit dini disimpan tunai sampai akhir grup. Semua strategi dibandingkan pada grup lengkap yang sama, tanpa penggantian. Profit factor = jumlah hasil positif / nilai absolut jumlah negatif, kosong jika tanpa rugi. Drawdown hanya akhir grup, bukan intraday. Data hilang dan konstituen saat ini berisiko bias.
+
+## Eksperimen 0.10
 
 Riset Harian → Susun laporan baru untuk Fokus malam dan Strategy Lab. Arsip lama tidak dihitung ulang. Kelompok sektor internal hanya mencakup kode yang dipetakan di context.ts. Smart Entry membandingkan harga penutupan dengan EMA21 dalam satuan ATR14, bukan harga eksekusi. Pengujian memakai holdout kronologis tunggal per horizon, bukan walk-forward. Exit lintas batas dikeluarkan dan seluruh variasi dibandingkan pada tanggal sama. Data hilang dapat menyebabkan bias. Pemilihan aturan tidak mengubah skor gabungan atau mengeksekusi order.
 

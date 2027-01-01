@@ -1,4 +1,5 @@
-import { entryStatus, day, reference, technicalScore, type Input } from "./rating.ts";
+import { cohort, liquid, walk } from "./walk.ts";
+import { riskLevels, entryStatus, day, reference, technicalScore, type Input } from "./rating.ts";
 import type { Candle } from "./engine.ts";
 
 // Keep the selection fixed before checking any future fills.
@@ -20,17 +21,24 @@ export function simulate(index: Candle[], inputs: Input[], cutoff: string) {
     size, h, count: 0, skipped: 0, wins: 0, total: 0, benchmark: 0,
   })));
   const split = 20 + Math.floor((sessions.length - 20) * 0.7);
+  const periods: ReturnType<typeof cohort>[] = [];
   const trials = [1,3,5].map(h => ({ h, train:rules.map(bucket), test:rules.map(bucket) }));
   for (let i = 20; i < sessions.length - 1; i++) {
     const base = reference(sessions.slice(0, i + 1), Date.parse(day(sessions[i].time)) / 1000 + 86399);
     const ordered = universe.flatMap(x => {
       try {
-        const { tech, vs, stretch } = technicalScore(x, base);
+        const { bars, tech, vs, stretch } = technicalScore(x, base);
         const entryBonus = entryStatus(stretch) === "Dalam rentang" ? 20 : 0;
         const relativeBonus = vs > 0 ? 20 : 0;
-        return [{ x, tech, vs, bonus:[0, entryBonus, relativeBonus, entryBonus + relativeBonus] }];
+        return [{ x, bars, tech, vs, bonus:[0, entryBonus, relativeBonus, entryBonus + relativeBonus] }];
       } catch { return []; } // Ineligible at the decision date
     }).sort((a,b) => b.tech - a.tech || b.vs - a.vs || a.x.code.localeCompare(b.x.code));
+    if (i % 5 === 0 && i+5 < sessions.length) {
+      const dates = sessions.slice(i-19,i+1).map(b=>day(b.time));
+      periods.push(cohort(base.date,base.regime,ordered.map(o=>({
+        prices:o.x.prices, atr:riskLevels(o.bars)?.atr ?? 0, liquid:liquid(o.bars,dates),
+      })),sessions.slice(i+1,i+6).map(b=>day(b.time))));
+    }
     const entry = sessions[i+1];
     // Freeze all orderings before looking up any fill. Ties retain baseline order.
     const lists = rules.map((_,k) => [...ordered].sort((a,b) =>
@@ -77,5 +85,5 @@ export function simulate(index: Candle[], inputs: Input[], cutoff: string) {
       baseline:average(test[0]), net:eligible ? average(test[best]) : null,
       skipped:train[0].skipped + test[0].skipped };
   });
-  return { stats, experiment:{ start:sessions[split] ? day(sessions[split].time) : null, lab } };
+  return { stats, experiment:{ forward:walk(periods), start:sessions[split] ? day(sessions[split].time) : null, lab } };
 }

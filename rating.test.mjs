@@ -34,6 +34,35 @@ test("No substitution for missing exit; no unfinished sessions", () => {
 });
 import assert from "node:assert/strict";
 import { simulate } from "./ranking.ts";
+import { exitTrade, metrics, walk, liquid, cohort } from "./walk.ts";
+test("ATR handles both barriers, adverse gaps, targets and missing sessions",()=>{
+  const c=bench[0];
+  assert.equal(exitTrade([{...c,high:108,low:96}],3,1).reason,"stop");
+  assert.equal(exitTrade([{...c,high:108}],3,1).reason,"target");
+  const gap=exitTrade([c,{...c,open:90,low:88}],3,1);
+  assert.ok(Math.abs(gap.net-100*(90*0.999*0.9975/(100*1.001*1.0015)-1))<1e-9);
+  assert.equal(exitTrade([c,undefined,c,c,c],3,1),null);
+  assert.equal(exitTrade(Array(5).fill(c),3,1).reason,"time");
+});
+test("Liquidity checks dates and turnover; no replacement after selection",()=>{
+  const bars=bench.slice(0,20).map(b=>({...b,volume:1e7})),dates=bars.map(b=>day(b.time));
+  assert.ok(liquid(bars,dates));assert.ok(!liquid(bench.slice(0,20),dates));
+  assert.ok(!liquid(bars,dates.slice(1)));
+  const picks=Array.from({length:6},(_,i)=>({atr:3,liquid:true,prices:new Map(i?dates.map((d,j)=>[d,bars[j]]):[])}));
+  assert.deepEqual(cohort("H","Bullish",picks,dates.slice(0,5)).returns,[null,null,null]);
+});
+test("Walk-forward freezes choices for each fold and keeps bearish cash",()=>{
+  const p=Array.from({length:14},(_,i)=>({date:String(i),regime:i===8?"Bearish":"Sideways",eligible:6,returns:[0,1,0]}));
+  const a=walk(p);p[8].returns[2]=50;const b=walk(p);
+  assert.deepEqual(a.folds[0],b.folds[0]);assert.notEqual(a.folds[1].rule,b.folds[1].rule);
+  assert.equal(a.results[4].count,5);assert.equal(a.results[4].expectancy,0.5);
+  assert.equal(a.idle,1);assert.equal(walk(p.slice(0,8)).folds.length,0);
+});
+test("Group returns compound and drawdown uses previous peak",()=>{
+  const x=metrics([10,null,-5]);assert.equal(x.win,50);assert.equal(x.factor,2);
+  assert.equal(x.expectancy,2.5);assert.ok(Math.abs(x.drawdown+5)<1e-8);
+  assert.ok(Math.abs(x.total-4.5)<1e-8);assert.equal(metrics([]).total,null);
+});
 import { entryStatus, day } from "./rating.ts";
 import { peers } from "./context.ts";
 test("EMA distance guard boundaries",()=>{

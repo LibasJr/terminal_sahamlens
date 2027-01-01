@@ -29,6 +29,7 @@ const fmt = (x: number) =>
 function Evidence({data}: {data: Snapshot}) {
   const exp = data.experiment;
   if (!exp) return null;
+  const wf = exp.forward;
   const multiple = (n: number | null) => n === null ? "—" : fmt(n)+"×";
   const ret = (n: number | null) => n === null ? "—" : pct(n);
   return <div className="evidence">
@@ -44,6 +45,17 @@ function Evidence({data}: {data: Snapshot}) {
       })}</tbody></table></div>
       <p>Selisih 5 sesi dalam poin persen. Sektor memakai saham lain dalam laporan; median hanya untuk akhir tahun buku sama. Rentang pantau: EMA21 sampai EMA21 + 1,5 ATR14. Bukan sinyal beli.</p>
     </section>
+    {wf && <section>
+      <h2>Walk-forward · Top 5 likuid <small>{wf.folds.length} putaran</small></h2>
+      <p>8 grup latih → maksimal 3 grup uji berikutnya. Tiap grup memakai 5 sesi terpisah. Pilih jarak ATR dari minimal 6 grup latih valid; skor teknikal, bukan gabungan.</p>
+      <div className="eScroll"><table><thead><tr>{["Strategi","Grup aktif","Menang","Ekspektasi","Profit factor","Drawdown maks.","Neto majemuk"].map(s=><th key={s}>{s}</th>)}</tr></thead>
+      <tbody>{wf.results.map(x=><tr key={x.label}><td>{x.label}</td><td>{x.count}</td><td>{ret(x.win)}</td><td>{ret(x.expectancy)}</td>
+        <td>{x.factor===null?"—":fmt(x.factor)}</td><td>{ret(x.drawdown)}</td><td className={x.total===null?"":x.total>0?"gain":"loss"}>{ret(x.total)}</td></tr>)}</tbody></table></div>
+      <p>{wf.folds.map(f=>`${f.start} · ${f.rule} (${f.used} uji)`).join("  /  ") || "Riwayat belum cukup untuk pengujian."}</p>
+      <p>Grup uji dilewati: latih kurang {wf.untrained} · kandidat kurang {wf.filtered} · harga hilang {wf.missing}. Kas karena IHSG: {wf.idle}. {wf.results[0].count < 30 && "Sampel kecil — hasil eksploratif."}</p>
+      <p>Estimasi transaksi ≥ Rp1 miliar/hari selama 20 sesi (rata-rata). Beli buka H+1, stop/target 1/2 atau 2/4 × ATR14 dari harga buka, maksimal tutup H+5. Biaya 0,15% / 0,25% + slippage 0,1% per sisi.</p>
+      <p>IHSG: bullish 100%, sideways 50%, bearish kas. Statistik per grup aktif, drawdown pada akhir grup. Daftar saat ini, bukan historis. Tanpa dividen. Jika dua batas tersentuh bersamaan, stop didahulukan setelah cek gap.</p>
+    </section>}
     <section>
       <h2>Strategy Lab · Top 5 teknikal <small>Uji terpisah mulai {exp.start ?? "—"}</small></h2>
       <div className="eScroll"><table><thead><tr>{["Keluar","Pilihan latih","N latih","Neto latih","N uji","Dasar uji","Neto uji","Selisih (pp)","Grup hilang"].map(s=><th key={s}>{s}</th>)}</tr></thead>
