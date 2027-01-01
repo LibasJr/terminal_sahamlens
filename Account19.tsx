@@ -91,12 +91,15 @@ export function Auth({
   retry: () => void;
 }) {
   const [mode, change] = useState(setup ? "register" : "login"),
+    [sent, inform] = useState(false),
     [error, note] = useState(""),
     [busy, wait] = useState(false),
     [key, save] = useState("");
   const reset = mode === "reset",
     login = mode === "login";
   function go(s: string) {
+    if (busy) return;
+    inform(false);
     change(s);
     note("");
   }
@@ -158,27 +161,16 @@ export function Auth({
                 ? "Ganti kata sandi"
                 : login
                   ? "Selamat datang"
-                  : "Buat akun pribadi"}
+                  : "Daftar atau aktifkan akun"}
             </h1>
             <p>
               {reset
                 ? "Masukkan kode pemulihan yang Anda simpan."
                 : login
                   ? "Masuk untuk membuka portofolio virtual Anda."
-                  : "Akun hanya tersimpan di komputer ini."}
+                  : "Aktifkan email lama SahamLens atau daftarkan email baru."}
             </p>
-            {!login && !reset && !setup ? (
-              <>
-                <p>
-                  Komputer ini sudah punya akun. Gunakan akun yang ada agar
-                  portofolio tetap tersimpan.
-                </p>
-                <button className="primary" onClick={() => go("login")}>
-                  Kembali ke halaman masuk
-                </button>
-              </>
-            ) : (
-              <form
+            <form method="post"
                 key={mode}
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -192,12 +184,10 @@ export function Auth({
                   wait(true);
                   note("");
                   try {
-                    if (login && setup)
-                      throw Error(
-                        "Belum ada akun di komputer ini. Pilih Daftar.",
-                      );
+
                     const result = await api(reset ? "reset" : "login", {
                       name: data.get("name"),
+                      otp: data.get("otp") ?? "",
                       password,
                       create: !login && !reset,
                       key: data.get("key"),
@@ -212,21 +202,31 @@ export function Auth({
                 }}
               >
                 <label>
-                  Nama pengguna
+                  {login || reset ? "Email atau nama pengguna lokal" : "Email"}
                   <div className="field19">
                     <UserRound />
-                    <input
-                      name="name"
-                      autoComplete="username"
-                      placeholder="Nama pengguna Anda"
-                      minLength={2}
-                      maxLength={40}
-                      pattern="[A-Za-z0-9_.\-]+"
-                      required
-                      title="Gunakan huruf, angka, titik, garis bawah atau tanda hubung"
-                    />
+                    <input name="name" type={login || reset ? "text" : "email"}
+                      autoComplete="username" required minLength={2} maxLength={254}
+                      readOnly={busy} onChange={() => {inform(false);note("");}} />
                   </div>
                 </label>
+                {!login && !reset && <>
+                  <button className="link19" type="button" disabled={busy} onClick={async e=>{
+                    const email = e.currentTarget.form?.elements.namedItem("name") as HTMLInputElement;
+                    if (!email.reportValidity()) return;
+                    wait(true);note("");
+                    try {await api("otp",{email:email.value});inform(true);}
+                    catch(err){note((err as Error).message);}
+                    finally {wait(false);}
+                  }}>{sent ? "Kirim ulang OTP" : "Kirim OTP ke email"}</button>
+                  {sent && <p role="status">Periksa email. OTP berlaku 5 menit. Kirim ulang setelah 60 detik.</p>}
+                  <label>Kode OTP
+                    <div className="field19"><KeyRound />
+                      <input required name="otp" inputMode="numeric" autoComplete="one-time-code"
+                        pattern="[0-9]{6}" maxLength={6} placeholder="6 digit" />
+                    </div>
+                  </label>
+                </>}
                 {reset && (
                   <label>
                     Kode pemulihan
@@ -277,7 +277,6 @@ export function Auth({
                   </button>
                 )}
               </form>
-            )}
           </>
         )}
         {error && <p role="alert">{error}</p>}

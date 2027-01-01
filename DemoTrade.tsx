@@ -24,6 +24,7 @@ type Portfolio = {
   }[];
   initial: number;
   session: number;
+  fresh: boolean;
   quotes: Record<string, number>;
   positions: {
     code: string;
@@ -57,12 +58,13 @@ const pl = (n: number) => (
   <span className={n < 0 ? "neg18" : "pos18"}>{rp(n)}</span>
 );
 async function api(path: string, body?: object) {
+  if (!ready()) { unavailable(); throw Error("Offline"); }
   const res = await fetch("/api/virtual/" + path, {
     cache: "no-store",
     method: body ? "POST" : "GET",
     headers: { "Content-Type": "application/json", "X-Sahamlens": "virtual" },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }).catch(e => { unavailable(); throw e; });
   if (res.status === 401 && path !== "login") throw Error("Silakan masuk");
   const data = await res.json();
   if (!res.ok)
@@ -71,8 +73,11 @@ async function api(path: string, body?: object) {
         ? data.detail
         : "Periksa isian dan server lokal",
     );
+  if (["login", "reset", "logout"].includes(path)) sessionChanged();
+  if (path === "logout") { document.getElementById("root")?.setAttribute("hidden", ""); location.reload(); }
   return data;
 }
+import { ready, sessionChanged, unavailable } from "./connectivity";
 export function DemoTrade({
   chart,
 }: {
@@ -231,6 +236,7 @@ export function DemoTrade({
         {a.session ? day(a.session) : "belum tersedia"}　/　Tidak ada order ke
         sekuritas
       </p>
+      {!a.fresh && <p role="alert">Harga belum tersedia atau sudah lama. Order baru dinonaktifkan.</p>}
       {message && <p role="status">{message}</p>}
       {tab === "Akun" ? (
         <section>
@@ -497,6 +503,7 @@ export function DemoTrade({
                     onSubmit={(e) => {
                       e.preventDefault();
                       void act(async () => {
+                        if (!a.fresh) throw Error("Perbarui harga sebelum transaksi");
                         if (kind === "Atur") {
                           await api("protect", {
                             code,
@@ -668,7 +675,7 @@ export function DemoTrade({
                     <button
                       className="primary"
                       disabled={
-                        busy || !price || !a.session || Number(lots) < 1
+                        busy || !a.fresh || !price || !a.session || Number(lots) < 1
                       }
                     >
                       {kind === "Atur"

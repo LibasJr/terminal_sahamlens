@@ -16,11 +16,16 @@ class DemoTests(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         v.init()
+        # Existing v0.19 local account, without an email.
+        salt=v.secrets.token_bytes(16)
+        digest=v.hashlib.scrypt(b"legacy-test-only",salt=salt,n=32768,r=8,p=1,maxmem=67108864)
+        with storage.connection() as db:
+            db.execute("INSERT INTO virtual_user VALUES(1,'local',?,?,NULL,0,0,0,?)",(salt,digest,v.START))
         self.guest=SimpleNamespace(cookies={})
         with storage.connection() as db:
             for code in ("IHSG","BBCA"):
                 db.execute("INSERT INTO daily_yahoo VALUES(?,1798588800,990,1020,970,1000,1000000)",(code,))
-        self.login=v.Login(name="local",password="testing-only-123",create=True)
+        self.login=v.Login(name="local",password="legacy-test-only")
         response=Response()
         v.login(self.login,response)
         token=SimpleCookie(response.headers["set-cookie"])[v.COOKIE].value
@@ -30,7 +35,7 @@ class DemoTests(unittest.TestCase):
         return v.Order(**{**args,**kw})
     def test_login_logout_and_access(self):
         self.assertEqual(v.account(self.r)["cash"],100000000)
-        with self.assertRaises(HTTPException):v.login(self.login,Response())
+        with self.assertRaises(HTTPException):v.login(v.Login(name="local",password="legacy-test-only",create=True),Response())
         with self.assertRaises(HTTPException):v.login(v.Login(name="local",password="incorrect-pass"),Response())
         with self.assertRaises(HTTPException):v.account(self.guest)
         with self.assertRaises(HTTPException):v.order(self.ticket(),self.guest)

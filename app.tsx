@@ -9,6 +9,7 @@ import IssuerMaster from "./IssuerMaster";
 import {Evaluation} from "./EvaluationPanel"
 import { Newspaper, ChartColumn, Wallet } from "lucide-react";
 import { useState as state, useRef, useEffect } from "react";
+import "./connectivity";
 import { createRoot } from "react-dom/client";
 import {
   createChart,
@@ -847,7 +848,7 @@ function App() {
 
   async function load(file: File) {
     try {
-      const res = await fetch("/api/bars", { method: "POST", body: file }),
+      const res = await fetch("/api/bars", { method: "POST", headers: { "X-SahamLens": "import" }, body: file }),
         data = await res.json();
       if (!res.ok) throw Error(data.detail);
       stop();

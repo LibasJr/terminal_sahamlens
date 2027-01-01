@@ -36,13 +36,13 @@ export function Library({
       const res = await fetch(
         download
           ? "/api/import-week?symbols=" + query
-          : "/api/history?symbols=" +
+          : "/api/library/bars?symbols=" +
               query +
               "&source=" +
               source +
               "&days=" +
               days,
-        { method: download ? "POST" : "GET" },
+        { method: download ? "POST" : "GET", headers: { "X-SahamLens": "import" } },
       );
       const data = await res.json();
       if (!res.ok) throw Error(data.detail);

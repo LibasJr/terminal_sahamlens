@@ -2,7 +2,11 @@
 
 ## Mulai Demo Trade
 
-Buka /?virtual=1. Untuk komputer baru pilih **Daftar**, isi nama pengguna dan kata sandi minimal 10 karakter. Gunakan ikon mata untuk memeriksa isian. Simpan kode pemulihan di tempat pribadi. Satu akun lokal per database. Saldo awal akun baru Rp100.000.000 virtual. Saldo dan posisi lama tetap digunakan setelah pembaruan.
+Buka /?virtual=1 → **Daftar** untuk aktivasi atau pendaftaran. Kirim OTP ke email, isi 6 digit dan kata sandi baru (minimal 10 karakter), simpan kode pemulihan. OTP berlaku 5 menit, maksimal 5 percobaan, jeda 60 detik. Pengguna terminal lokal lama tetap masuk dengan nama pengguna. Akun email terpisah mulai Rp100 juta virtual.
+
+Konfigurasi server saja: LENS_OTP_KEY acak minimal 32 byte serta LENS_SMTP_HOST, LENS_SMTP_FROM, LENS_SMTP_USER, LENS_SMTP_PASSWORD (LENS_SMTP_PORT: 465 TLS implisit atau 587 STARTTLS wajib). Jangan simpan rahasia dalam repo. Akses tetap loopback; sebelum produksi wajib uji pengiriman nyata, HTTPS, cookie Secure, pembatasan trafik dan kontrol akses seluruh API.
+
+Impor email setelah inisialisasi server: dari lingkungan aman, satu alamat per baris tanpa header via stdin ke `python3 enrollment.py` untuk pratinjau. Rekonsiliasi jumlah, duplikasi, status akun nonaktif dan alamat tidak valid dengan sumber sebelum persetujuan migrasi dan backup. `--apply` hanya menambahkan email menunggu aktivasi atau diblokir; tidak menimpa akun atau menyalin sandi, hak akses, saldo maupun sesi. Jangan masukkan daftar ke Git.
 
 Akun lama perlu membuat kode melalui **Akun → Buat kode pemulihan** saat masih bisa masuk. Jika lupa, pilih **Lupa kata sandi?**, isi nama pengguna, kode dan kata sandi baru. Setelah berhasil, semua sesi lama berakhir. Simpan kode pengganti. Pemulihan hanya tersedia jika Anda memiliki kode yang masih berlaku. Tidak ada email atau akun sekuritas yang terhubung.
 
@@ -18,7 +22,7 @@ Akun lama perlu membuat kode melalui **Akun → Buat kode pemulihan** saat masih
 
 ## Demo Trade
 
-Jalankan server di 127.0.0.1, lalu buka menu **Demo Trade** atau /?virtual=1. Pada penggunaan pertama, buat satu akun lokal dengan kata sandi khusus minimal 10 karakter. Akun langsung masuk setelah dibuat. Sesi berlaku delapan jam dan login baru menggantikan sesi sebelumnya. Tombol Keluar menutup sesi. Data akun, posisi, jurnal dan hasil strategi disimpan dalam .local/market.sqlite3. Jangan publikasikan database. Login melindungi menu dan API virtual di komputer lokal. Pengguna yang bisa membaca berkas SQLite tetap dapat mengakses data di dalamnya.
+Jalankan di 127.0.0.1. Sesi berlaku delapan jam; login baru menggantikan sesi akun tersebut. Lindungi seluruh .local/ termasuk market.sqlite3 dan wallets/ saat backup; jangan publikasikan database.
 
 Saldo awal Rp100.000.000 virtual. Beli atau jual dalam lot berisi 100 saham. Harga acuan adalah penutupan Yahoo terakhir yang tersedia untuk sesi IHSG tersebut. Lihat tanggalnya sebelum transaksi. Harga yang berubah atau tidak tersedia membuat order ditolak. Simulasi langsung mencatat transaksi tanpa mengirim order ke broker. Fee simulasi beli 0,15%, jual 0,25%, ditambah slippage 0,10% per sisi. Biaya masuk termasuk dalam harga rata-rata. Nilai posisi terbuka memakai harga penutupan sebelum biaya jual. Pada versi 0.18, SL dan TP manual hanya penanda visual. Riwayat menampilkan 100 transaksi terakhir.
 

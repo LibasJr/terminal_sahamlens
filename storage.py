@@ -37,7 +37,7 @@ def inventory():
         MAX(time) last,COUNT(*) n,COUNT(DISTINCT time/86400) days
         FROM bars GROUP BY source,code ORDER BY days DESC,code""")]
 
-@router.get("/api/history")
+@router.get("/api/library/bars")
 def history(source:str, symbols:str, days:int=10):
     keys=list(dict.fromkeys(symbols.upper().split(",")))
     if not 1<=days<=60 or not 1<=len(keys)<=12:

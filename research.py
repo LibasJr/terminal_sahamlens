@@ -44,7 +44,7 @@ def annual(code):
 
 
 def bank(code):
-    root = Path(os.getenv("SAHAMLENS_DATA",r"C:\xampp\htdocs\SahamLens\sahamlens\data"))
+    root = Path(os.getenv("SAHAMLENS_DATA") or Path(__file__).resolve().parent / "data")
     path = root/"financials"/"bank-metric-evidence-pilot-2026-08.csv"
     if not path.is_file():
         return []

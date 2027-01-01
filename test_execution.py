@@ -18,10 +18,16 @@ class ExecutionTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         v.init()
+        # Existing v0.19 local account, without an email.
+        salt=v.secrets.token_bytes(16)
+        digest=v.hashlib.scrypt(b"legacy-test-only",salt=salt,n=32768,r=8,p=1,maxmem=67108864)
+        with storage.connection() as db:
+            db.execute("INSERT INTO virtual_user VALUES(1,'local',?,?,NULL,0,0,0,?)",(salt,digest,v.START))
         self.add(0,1000,1010,990,1000)
         resp=Response()
-        self.key=v.login(v.Login(name="local",password="private-test-only",create=True),resp)["recovery"]
+        v.login(v.Login(name="local",password="legacy-test-only"),resp)
         self.req=SimpleNamespace(cookies={v.COOKIE:SimpleCookie(resp.headers["set-cookie"])[v.COOKIE].value})
+        self.key=v.recovery(self.req)["recovery"]
     def add(self,i,o,h,l,c):
         with storage.connection() as db:
             for code in ["BBCA","IHSG"]:

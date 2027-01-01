@@ -33,7 +33,72 @@ async def lifespan(app):
         await asyncio.gather(task,paper, return_exceptions=True)
 
 
-app = FastAPI(lifespan=lifespan)
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+
+app = FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request,exc):
+    # Do not echo credentials, recovery secrets or OTP in validation responses.
+    return JSONResponse({'detail':'Periksa isian'},status_code=422)
+
+# Single worker by design. Never trust arbitrary X-Forwarded-For in the app.
+from collections import OrderedDict
+requests_by_peer=OrderedDict()
+
+def limited(request,path,write):
+    if not path.startswith('/api/') or path=='/api/health': return False
+    if path in ('/api/virtual/otp','/api/virtual/login','/api/virtual/reset'):
+        bucket,limit='auth',12
+    elif write:
+        bucket,limit='write',24
+    else:
+        bucket,limit='read',360
+    minute=int(system_time.monotonic()//60)
+    key=(request.client.host if request.client else 'unknown',bucket,minute)
+    requests_by_peer[key]=requests_by_peer.get(key,0)+1
+    if len(requests_by_peer)>10000: requests_by_peer.popitem(last=False)
+    return requests_by_peer[key]>limit
+
+@app.middleware('http')
+async def boundary(request,call_next):
+    path=request.url.path
+    shared={'/api/bars':'import','/api/import-week':'import','/api/history':'history','/api/issuers':'import'}
+    write=request.method not in ('GET','HEAD')
+    denied=not virtual.trusted(request)
+    if write and not path.startswith('/api/virtual/'):
+        # No public operator role yet: shared datasets are loopback operator only.
+        denied |= virtual.public() or path not in shared or request.headers.get('x-sahamlens')!=shared.get(path)
+        if not denied:
+            from starlette.concurrency import run_in_threadpool
+            denied=not (await run_in_threadpool(virtual.status,request))['authenticated']
+    if write and path.startswith('/api/virtual/'):
+        denied |= request.headers.get('content-type','').split(';')[0].strip()!='application/json'
+    if virtual.public() and (path.lower().endswith('.html') and path!='/index.html'):
+        denied=True
+    if virtual.public() and (path.rstrip('/') in ('/api/library','/api/library/bars','/api/stream') or path=='/SahamLens.html'):
+        denied=True
+    if not denied and limited(request,path,write):
+        response=JSONResponse({'detail':'Tunggu sebelum mencoba kembali'},status_code=429,headers={'Retry-After':'60'})
+    elif denied:
+        response=JSONResponse({'detail':'Permintaan ditolak'},status_code=403)
+    else:
+        response=await call_next(request)
+    response.headers.update({
+        'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff',
+        'Referrer-Policy':'same-origin','X-Frame-Options':'DENY',
+        'Permissions-Policy':'camera=(), microphone=(), geolocation=()',
+        'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"})
+    if virtual.public() and not denied:
+        response.headers['Strict-Transport-Security']='max-age=31536000'
+    return response
+
+@app.get('/healthz')
+@app.get('/api/health')
+def health():
+    return {'online':True}
+
 from history import router as history_api
 app.include_router(virtual.router)
 app.include_router(history_api)
