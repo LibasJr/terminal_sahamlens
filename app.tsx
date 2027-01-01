@@ -71,7 +71,7 @@ import { phaseAt, sessionState, analyze, triggers, trend } from "./engine";
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 function Plot({
   data,
-  area = false,
+  area:defaultArea = false,
   step = 1,
   vwap = false,
 }: {
@@ -80,6 +80,7 @@ function Plot({
   step?: number;
   vwap?: boolean;
 }) {
+  const [area,setArea]=state(()=>{const saved=localStorage.getItem("chart16");return saved===null?defaultArea:saved==="area"});
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const chart = createChart(ref.current!, {
@@ -124,6 +125,8 @@ function Plot({
           priceFormat: { type: "price", precision: 0, minMove: 1 },
         })
         .setData(bars);
+    }
+    if(!area||vwap){
       chart
         .priceScale("right")
         .applyOptions({ scaleMargins: { top: 0.07, bottom: 0.24 } });
@@ -165,7 +168,9 @@ function Plot({
     chart.timeScale().fitContent();
     return () => chart.remove();
   }, [data, area, step, vwap]);
-  return <div className="plot" ref={ref} />;
+  return <><div className="switch16" role="group" aria-label="Jenis grafik">
+    {["Area","Candlestick"].map((label,i)=><button key={label} aria-pressed={area===(i===0)} onClick={()=>{setArea(i===0);localStorage.setItem("chart16",i===0?"area":"candle")}}>{label}</button>)}
+  </div><div className="plot" ref={ref} /></>;
 }
 function Spark({ bars }: { bars: Bar[] }) {
   const a = bars.slice(-85).map((x) => x.close),

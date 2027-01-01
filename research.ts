@@ -20,19 +20,34 @@ export const ruleNames=['Dasar','Pullback','Breakout','Mean reversion']
 export function qualifies(hits:boolean[],z:number,regime:string,i:number,filter:boolean){
  return hits[i]&&(!filter||(regime!=='Bearish'&&z<=1.5))
 }
-export function period(base:Base,ordered:Ranked[],dates:string[],future:Candle[],actions:Actions){
+export function period(base:Base,ordered:Ranked[],dates:string[],future:Candle[],actions:Actions,expand=false){
  const next=future.map(b=>day(b.time)), end=next[4];
  if(phase(base.date)!==phase(end))return [];
  const pool=ordered.flatMap(({bars,x,vs})=>{
    const atr=riskLevels(bars)?.atr;
    if(!atr||bars.length<21||!liquid(bars,dates))return [];
-   return [{x,vs,atr,...features(bars,atr)}];
+   return [{x,vs,atr,quiet:bars.at(-1)!.volume<0.8*mean(bars.slice(-21,-1).map(b=>b.volume))!,...features(bars,atr)}];
  });
  const index=100*(future[4].close/future[0].open-1);
- return ruleNames.flatMap((name,i)=>[false,true].map(filter=>{
+ const experiments=['RS + CMF','Koreksi volume rendah','Reversal RS','Pemimpin sektor'];
+ const names=expand?[...ruleNames,...experiments]:ruleNames;
+ const sectorMean=new Map<string,number>();
+ for(const s of new Set(pool.map(p=>sectors[p.x.code]).filter(Boolean))){
+   const peers=pool.filter(p=>sectors[p.x.code]===s);
+   if(peers.length>=3)sectorMean.set(s,mean(peers.map(p=>p.vs))!);
+ }
+ const candidates=[
+   pool.filter(p=>p.vs>0&&(p.cmf??0)>0&&p.z<=1.5),
+   pool.filter(p=>p.quiet&&p.z<0&&p.z>=-2),
+   pool.filter(p=>p.z<=-1).sort((a,b)=>a.vs-b.vs),
+   pool.filter(p=>p.vs>0&&p.vs>(sectorMean.get(sectors[p.x.code])??Infinity))
+ ];
+ return names.flatMap((name,i)=>[false,true].map(filter=>{
    const rule=name+(filter?' + filter':'');
    const blocked=filter&&base.regime==='Bearish';
-   const picks=blocked?[]:pool.filter(p=>qualifies(p.hits,p.z,base.regime,i,filter)).slice(0,5);
+   const eligible=i<ruleNames.length?pool.filter(p=>qualifies(p.hits,p.z,base.regime,i,filter)):
+      candidates[i-ruleNames.length].filter(p=>!filter||p.z<=1.5);
+   const picks=blocked?[]:eligible.slice(0,5);
    const trades=picks.length<5?[]:picks.map(({x,atr,z,cmf})=>{
      const code=x.code,path=next.map(date=>x.prices.get(date)), result=exitTrade(path,atr,0);
      const events=actions[code]?.filter(([t])=>t>=future[0].time&&t<=future[4].time);
@@ -50,7 +65,7 @@ export function period(base:Base,ordered:Ranked[],dates:string[],future:Candle[]
        peers:peers.length,sectorExcess:mean(peers.map(p=>p.vs)),actions:events?.map(e=>e.join(':')).join('|')};
    });
    const missing=trades.some(t=>t.net===null);
-   return {phase:phase(base.date),rule,trades,index,blocked,missing,
+   return {date:base.date,end,regime:base.regime,extra:i>=ruleNames.length,phase:phase(base.date),rule,trades,index,blocked,missing,
      net:missing?null:mean(trades.map(t=>t.net!))};
  }));
 }

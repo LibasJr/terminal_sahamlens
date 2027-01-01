@@ -1,3 +1,4 @@
+import {validate} from './validation.ts';
 import {compare,shortlist} from './evaluation.ts';
 import {summarize,type Actions,type Groups} from './research.ts';
 import {simulate} from './ranking.ts';
@@ -25,7 +26,8 @@ export function archive({index,series,boards,master,actions={}}:{actions?:Action
   if(!inputs.length||ihsg.length<26)throw Error('Arsip belum cukup');
   const last=day(ihsg.at(-1)!.time);
   const groups:Groups=[];
-  const {stats,experiment:{forward}}=simulate(ihsg,inputs,last,{groups,actions});
+  const {stats,experiment:{forward}}=simulate(ihsg,inputs,last,{groups,actions,expand:true});
+  const original=groups.filter(g=>!g.extra);
   let equity=100, benchmark=100;
   const curve=forward.usedPeriods.map(p=>{
     const i=dates.get(p.date)!;
@@ -34,5 +36,5 @@ export function archive({index,series,boards,master,actions={}}:{actions?:Action
     return {...p,end:day(ihsg[i+5].time),equity,benchmark};
   });
   const regimes=[...new Set(curve.map(p=>p.regime))].map(name=>({name,...metrics(curve.filter(p=>p.regime===name).map(p=>p.adaptive))}));
-  return {evaluation:compare(groups),next:shortlist(ihsg,inputs),research:summarize(groups,actions),stats,forward,curve,regimes,master,count:inputs.length,complete,excluded,bars,sessions:index.length,first:day(ihsg[0].time),last};
+  return {validation:validate(groups),evaluation:compare(original),next:shortlist(ihsg,inputs),research:summarize(original,actions),stats,forward,curve,regimes,master,count:inputs.length,complete,excluded,bars,sessions:index.length,first:day(ihsg[0].time),last};
 }

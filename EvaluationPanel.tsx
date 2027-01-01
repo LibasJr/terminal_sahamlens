@@ -1,3 +1,4 @@
+import ValidationPanel from "./ValidationPanel";
 import { useEffect, useState } from "react";
 import type { archive } from "./archive";
 import { evaluateRows, exportEvaluation, type Phase } from "./evaluation";
@@ -7,6 +8,7 @@ const pc = (v: number | null) => (v === null ? "—" : v.toFixed(3) + "%");
 const fmt = (v: number) =>
   v.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 export function Evaluation() {
+  const [walk,setWalk]=useState(true);
   const [report, set] = useState<Data | null>(null),
     [message, note] = useState("Memproses arsip SQLite…"),
     [revision, reload] = useState(0);
@@ -80,7 +82,9 @@ export function Evaluation() {
       <div className="headline">
         <h1>Evaluasi strategi</h1>
         <div className="tools">
-          <select
+          <button className={walk?"active":""} onClick={()=>setWalk(true)}>Walk-forward</button>
+          <button className={!walk?"active":""} onClick={()=>setWalk(false)}>Aturan v0.15</button>
+          {!walk&&<><select
             aria-label="Periode evaluasi"
             value={period}
             onChange={(e) => choose(e.target.value as Phase)}
@@ -89,7 +93,7 @@ export function Evaluation() {
               <option key={x}>{x}</option>
             ))}
           </select>
-          <button onClick={download}>Ekspor CSV</button>
+          <button onClick={download}>Ekspor CSV</button></>}
           <button onClick={refresh}>Hitung ulang</button>
         </div>
       </div>
@@ -98,6 +102,7 @@ export function Evaluation() {
         {report.count}/{report.master} saham · {report.research.audited} seri
         diperiksa terhadap Yahoo
       </div>
+      {walk?<ValidationPanel data={report.validation}/>:<>
       {best ? (
         <div className="stats">
           <section>
@@ -287,6 +292,6 @@ export function Evaluation() {
         fraksi dan pembulatan lot. Daftar emiten dan papan saat ini dapat
         membiaskan hasil historis.
       </details>
-    </article>
+    </>} </article>
   );
 }

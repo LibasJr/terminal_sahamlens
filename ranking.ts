@@ -11,7 +11,7 @@ const average = (b: ReturnType<typeof bucket>) => b.count ? b.sum / b.count : nu
 export function evaluate(index: Candle[], inputs: Input[], cutoff: string) {
   return simulate(index,inputs,cutoff).stats;
 }
-export function simulate(index: Candle[], inputs: Input[], cutoff: string, audit?:{groups:Groups;actions:Actions}) {
+export function simulate(index: Candle[], inputs: Input[], cutoff: string, audit?:{groups:Groups;actions:Actions;expand?:boolean}) {
   const sessions = index.filter(b => day(b.time) <= cutoff);
   if (!sessions.length || day(sessions.at(-1)!.time) !== cutoff)
     throw Error("Tanggal akhir IHSG tidak ditemukan");
@@ -36,7 +36,7 @@ export function simulate(index: Candle[], inputs: Input[], cutoff: string, audit
     }).sort((a,b) => b.tech - a.tech || b.vs - a.vs || a.x.code.localeCompare(b.x.code));
     if (i % 5 === 0 && i+5 < sessions.length) {
       const dates = sessions.slice(i-19,i+1).map(b=>day(b.time));
-      if(audit)audit.groups.push(...period(base,ordered,dates,sessions.slice(i+1,i+6),audit.actions));
+      if(audit)audit.groups.push(...period(base,ordered,dates,sessions.slice(i+1,i+6),audit.actions,audit.expand));
       periods.push(cohort(base.date,base.regime,ordered.map(o=>({
         prices:o.x.prices, atr:riskLevels(o.bars)?.atr ?? 0, liquid:liquid(o.bars,dates),
       })),sessions.slice(i+1,i+6).map(b=>day(b.time))));

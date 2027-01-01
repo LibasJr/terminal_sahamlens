@@ -1,4 +1,22 @@
-# SahamLens 0.15
+# SahamLens 0.16
+
+Buka **Evaluasi → Walk-forward** di server lokal. Pilih **Putaran uji** untuk mengekspor catatan per periode atau **Strategi tetap** untuk mengunduh semua pembanding. Pemilih periode di tab Aturan v0.15 hanya berlaku untuk evaluasi lama. Pilihan **Area** dan **Candlestick** di atas grafik harga disimpan di browser.
+
+## Eksperimen walk-forward
+
+Setiap 5 sesi, ambil lima saham berbobot sama dari kelompok likuid dan simulasi masuk di pembukaan berikutnya. Biaya mengikuti simulasi v0.15 di bawah. Aturan historis mengecualikan grup yang melintasi batas fase tahunan. Periode uji juga mengikuti syarat data lengkap H+5 untuk semua exit.
+
+- Latih pada 24 periode terakhir yang sudah berakhir. Strategi harus memiliki minimal 8 grup aktif, tidak ada grup hilang dan return majemuk positif. Urutkan berdasarkan return majemuk dibagi (5 + nilai absolut drawdown maksimum), keduanya dalam poin persen. Angka 5 membatasi pengaruh drawdown yang sangat kecil.
+- Kunci pilihan selama 4 periode berikutnya atau hingga akhir arsip. Jika tidak ada yang lolos, tetap kas. Saat grup uji tidak lengkap, tandai hilang tanpa mengganti saham. Return dan drawdown dihitung antar grup lengkap, tanpa bunga atas kas.
+- Selain 40 kombinasi lama, uji RS positif terhadap IHSG dengan CMF20 positif dan jarak maksimal 1,5 ATR di atas EMA21, koreksi hingga 2 ATR dengan volume di bawah 80% rata-rata 20 sesi sebelumnya, Reversal RS (minimal 1 ATR di bawah EMA21, urut RS terendah), serta RS positif di atas rerata sektor internal dengan minimal tiga anggota likuid. Cakupan sektor terbatas. Setiap variasi diuji dengan dan tanpa filter pasar serta lima pilihan keluar.
+
+## Hasil arsip sampai 30 Desember 2026
+
+Rentang pengujian 13 Agustus 2025 hingga 22 Desember 2026. Dalam 17 putaran terdapat 33 grup aktif, 31 kas dan 1 hilang. Return majemuk walk-forward −32,53%, drawdown maksimum −47,85%, profit factor 0,57. Dari 80 kombinasi tetap, 75 memiliki grup lengkap. Hanya Reversal RS + filter H+5 positif secara retrospektif (+9,06%, 40 grup, 3 hilang, drawdown −46,90%). Tanpa grup terbaik hasilnya −21,26% dan pada 2026 saja −23,56%. Tidak ada strategi tetap yang positif pada 2026.
+
+Arsip ini sudah dipelajari saat pengembangan. Walk-forward membatasi informasi pada saat memilih aturan tiap putaran, tetapi pemilihan desain eksperimen dan perbandingan banyak aturan tetap dapat menghasilkan bias. Data hilang dapat mengubah hasil. Belum ada validasi prospektif. Strategi baru tidak otomatis mengubah ranking sesi berikutnya.
+
+## SahamLens 0.15
 
 Buka **Evaluasi** pada server lokal setelah sinkronisasi riwayat dan pemeriksaan aksi korporasi. Pilih periode, urutkan hasil menurut biaya atau akurasi, lalu ekspor CSV untuk seluruh kombinasi. Riset Harian hanya memeringkat saham dalam cakupan laporan. Evaluasi menggunakan seluruh arsip. Skor fundamental terpisah karena data laporan historis sesuai tanggal publikasi belum tersedia untuk uji ini.
 
