@@ -41,8 +41,8 @@ export function reference(series: Candle[], nowWib: number) {
   };
 }
 export type Base = ReturnType<typeof reference>;
-export function score(input: Input, base: Base) {
-  const { code, annual, board } = input;
+export function technicalScore(input: Input, base: Base) {
+  const { board } = input;
   if (board === "Pemantauan Khusus") throw Error("Papan pemantauan khusus");
   const bars = input.daily.filter((b) => day(b.time) <= base.date);
   const last = bars.at(-1);
@@ -76,6 +76,12 @@ export function score(input: Input, base: Base) {
     ],
     ["RSI 14 · 50–70", fmt(rsi), rsi >= 50 && rsi <= 70 ? 15 : 0, 15],
   ];
+  const tech = technical.reduce((n, x) => n + x[2], 0);
+  return { bars, last, delta, technical, tech, high, low, ratio, vs };
+}
+export function score(input: Input, base: Base) {
+  const { code, annual } = input;
+  const { bars, last, delta, technical, tech, high, low, ratio, vs } = technicalScore(input, base);
   const [y, p] = annual
     .filter((a) => a.end <= base.date)
     .sort((a, b) => b.end.localeCompare(a.end));
@@ -126,8 +132,7 @@ export function score(input: Input, base: Base) {
       30,
     ],
   ];
-  const tech = technical.reduce((n, x) => n + x[2], 0),
-    fund = fundamental.reduce((n, x) => n + x[2], 0);
+  const fund = fundamental.reduce((n, x) => n + x[2], 0);
   return {
     code,
     price: last.close,

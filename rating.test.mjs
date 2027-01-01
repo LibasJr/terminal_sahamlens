@@ -1,4 +1,20 @@
 import { test } from "node:test";
+import { evaluate } from "./ranking.ts";
+const bench = Array.from({length:26}, (_,i) => ({open:100,close:100,high:101,low:99,volume:100,time:Date.UTC(2026,1,i+1,9)/1000}));
+const group = Array.from({length:10}, (_,i) => ({ code:`T${i}`, annual:[], daily:bench.map((b,j) => j === 25 ? {...b,close:i<5 ? 90 : 110,high:110,low:90} : b) }));
+test("Ranks use information at close, not future winners; next open, both fees", () => {
+  const result = evaluate(bench,group,"2026-02-26");
+  assert.deepEqual(result.map(s=>s.count), [5,3,1,5,3,1]);
+  assert.equal(result[2].wins,0);
+  assert.equal(result[5].wins,5);
+  assert.ok(Math.abs(result[2].total - 100*(90*0.9975/(100*1.0015)-1)) < 1e-9);
+});
+test("No substitution for missing exit; no unfinished sessions", () => {
+  const missing = [{...group[0],daily:bench.slice(0,-1)},...group.slice(1)];
+  assert.equal(evaluate(bench,missing,"2026-02-26")[2].skipped,1);
+  assert.equal(evaluate(bench,group,"2026-02-25")[2].count,0);
+  assert.equal(evaluate(bench,group.slice(0,9),"2026-02-26")[5].count,0);
+});
 import assert from "node:assert/strict";
 import { score, rank, reference } from "./rating.ts";
 

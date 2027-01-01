@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { Download, RefreshCw, Star, Printer } from "lucide-react";
 import { rank, reference, score, pct, type Base, type Rating } from "./rating";
+import { evaluate } from "./ranking";
+import type { Input } from "./rating";
 type Snapshot = {
+  evaluation?: ReturnType<typeof evaluate>;
   base: Base;
   rows: Rating[];
   miss: string[];
@@ -139,8 +142,10 @@ export default function Daily({
     progress("Memeriksa IHSG");
     msg("");
     try {
+      const index = (await get("IHSG")).daily;
+      const inputs: Input[] = [];
       const base = reference(
-        (await get("IHSG")).daily,
+        index,
         Date.now() / 1000 + 25200,
       );
       if (scope === "30 teraktif") {
@@ -173,6 +178,7 @@ export default function Daily({
               if (board === "Pemantauan Khusus")
                 throw Error("Papan pemantauan khusus");
               const payload = await get(k);
+              inputs.push({ ...payload, board });
               rows.push(score({ ...payload, board }, base));
             } catch (e) {
               if (signal.aborted || String(e).includes("Batas Yahoo")) throw e;
@@ -188,6 +194,7 @@ export default function Daily({
       if (signal.aborted) return;
       const out = {
         rows: rank(rows),
+        evaluation: evaluate(index, inputs, base.date),
         miss: miss.sort(),
         size: keys.length,
         base,
@@ -337,6 +344,20 @@ export default function Daily({
               Urutan skor gabungan
             </section>
           </div>
+          {data.evaluation && <section>
+            <details>
+              <summary>Backtest teknikal · Top 5 / Top 10 · H+1, H+3, H+5</summary>
+              <p>Daftar saat ini, bukan konstituen historis. Skor teknikal dihitung ulang per penutupan tanpa fundamental. Bukan uji skor gabungan.</p>
+              <table><thead><tr>{["Grup","Keluar","Sampel sesi","Dilewati","Menang / saham","Neto rata-rata","IHSG bruto"].map(t => <th key={t}>{t}</th>)}</tr></thead>
+                <tbody>{data.evaluation.map(s => <tr key={`${s.size}-${s.h}`}>
+                  <td>Top {s.size}</td><td>H+{s.h}</td><td>{s.count}</td><td>{s.skipped}</td>
+                  <td>{s.count ? pct(100*s.wins/(s.count*s.size)) : "—"}</td>
+                  <td className={s.count ? (s.total >= 0 ? "gain" : "loss") : ""}>{s.count ? pct(s.total/s.count) : "—"}</td>
+                  <td>{s.count ? pct(s.benchmark/s.count) : "—"}</td></tr>)}</tbody>
+              </table>
+              <p>Beli saat buka H+1 · jual saat tutup H+n · biaya 0,15% / 0,25% · tanpa slippage. Sampel tumpang tindih, bobot sama. Sesi dengan anggota kurang tidak diuji; harga transaksi tak lengkap melewatkan seluruh grup.</p>
+            </details>
+          </section>}
           <div className="grid ranked">
             <section>
               <h2>Peringkat pantauan</h2>
