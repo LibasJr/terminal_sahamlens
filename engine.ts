@@ -85,3 +85,59 @@ export function analyze<T extends Candle>(code: string, b: T[], blocked = "") {
   }
   return { code, b, p, d, v, vw, r, setup, reason, cancel, level, z };
 }
+
+export type Trade = {
+  code: string;
+  setup: string;
+  time: number;
+  entryTime: number;
+  exitTime: number;
+  entry: number;
+  exit: number;
+  net: number;
+};
+export function backtest(
+  code: string,
+  bars: Candle[],
+  strategy: string,
+  hold: number,
+  cost: number,
+) {
+  if (!Number.isInteger(hold) || hold < 1 || !Number.isFinite(cost) || cost < 0)
+    throw Error("Parameter tidak valid");
+  const trades: Trade[] = [];
+  let gaps = 0;
+  for (let i = 20; i + hold < bars.length; i++) {
+    const current = bars[i];
+    if (current.time - bars[i - 20].time !== 1200) continue;
+    const { setup } = analyze(code, bars.slice(0, i + 1));
+    if (
+      !triggers.includes(setup) ||
+      (strategy !== "Semua" && setup !== strategy)
+    )
+      continue;
+    const buy = bars[i + 1],
+      sell = bars[i + hold];
+    if (
+      sell.time - current.time !== hold * 60 ||
+      buy.volume <= 0 ||
+      sell.volume <= 0 ||
+      Math.floor(current.time / 86400) !== Math.floor(sell.time / 86400)
+    ) {
+      gaps++;
+      continue;
+    }
+    trades.push({
+      code,
+      setup,
+      time: current.time,
+      entryTime: buy.time,
+      exitTime: sell.time,
+      entry: buy.open,
+      exit: sell.close,
+      net: 100 * (sell.close / buy.open - 1) - cost / 100,
+    });
+    i += hold - 1;
+  }
+  return { trades, gaps };
+}

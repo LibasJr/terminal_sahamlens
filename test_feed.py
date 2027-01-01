@@ -23,3 +23,19 @@ class FeedTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(list(result["stocks"]), ["BBCA"])
         self.assertEqual(result["errors"]["BBRI"], "HTTP 429")
         self.assertFalse(result["index"])
+
+    async def test_daily_never_enters_intraday(self):
+        async def fake(code):
+            return dict(price=133, time=1000, reason="daily") if code=="ADHI" else "HTTP 404"
+        with patch("feed.cached", fake):
+            result=await market("ADHI,BTEL")
+        self.assertEqual(result["stocks"], {})
+        self.assertEqual(result["daily"]["ADHI"]["price"],133)
+        self.assertEqual(result["errors"]["BTEL"],"HTTP 404")
+
+    def test_archive_has_original_date(self):
+        from feed import fetch
+        daily = {"meta":{"regularMarketPrice":70,"regularMarketTime":12345},
+                 "indicators":{"quote":[{}]}}
+        with patch("feed.request_chart",side_effect=[{}, daily]):
+            self.assertEqual(fetch("ETWA")["time"],12345+WIB)

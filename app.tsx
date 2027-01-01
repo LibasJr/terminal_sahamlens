@@ -14,6 +14,7 @@ import {
   Activity,
   LayoutGrid,
   Star,
+  ChartNoAxesCombined,
   Settings,
   BookOpen,
   FlaskConical,
@@ -21,6 +22,7 @@ import {
   Save,
 } from "lucide-react";
 import "./style.css";
+import { Lab } from "./Lab";
 type Bar = {
   time: UTCTimestamp;
   open: number;
@@ -350,6 +352,11 @@ function App() {
     [offset, turn] = state(0);
   const [preview, changePreview] = state(5),
     [board, chooseBoard] = state("Semua papan");
+  const [daily, archive] = state<
+    Record<string, { time: number; price: number; reason: string }>
+  >({});
+  const [elapsed, seconds] = state(0),
+    [errors, setErrors] = state<Record<string, string>>({});
   const full = feed === "*";
   const total = Object.keys(directory).length;
   async function begin() {
@@ -370,6 +377,9 @@ function App() {
     }
   }
   function stop() {
+    archive({});
+    seconds(0);
+    setErrors({});
     run(false);
     chooseBoard("Semua papan");
     setDirectory({});
@@ -399,6 +409,12 @@ function App() {
         const data = await res.json();
         if (!res.ok) throw Error(data.detail);
         if (controller.signal.aborted) return;
+        archive(data.daily || {});
+        setErrors(data.errors || {});
+        if (!Object.keys(data.stocks).length) {
+          connected(false);
+          throw Error("Data intraday tidak tersedia");
+        }
         setMarket(data.stocks);
         bench(data.index);
         connected(true);
@@ -425,7 +441,8 @@ function App() {
     const symbols = Object.keys(directory);
     let timer = 0;
     async function batch(pos: number) {
-      const group = symbols.slice(pos, pos + 12);
+      const started = performance.now();
+      const group = symbols.slice(pos, pos + 24);
       try {
         const res = await fetch("/api/market?symbols=" + group.join(","), {
           cache: "no-store",
@@ -438,7 +455,10 @@ function App() {
         )
           throw Error("Batas penyedia tercapai. Tunggu sebelum melanjutkan.");
         if (!res.ok && res.status !== 503) throw Error(data.detail);
-        if (res.ok) {
+        archive((old) => ({ ...old, ...data.daily }));
+        setErrors((old) => ({ ...old, ...data.errors }));
+        seconds((t) => t + (performance.now() - started) / 1000);
+        if (res.ok && Object.keys(data.stocks).length) {
           setMarket((old) => ({
             ...(!pos || old === sample ? {} : old),
             ...data.stocks,
@@ -446,12 +466,15 @@ function App() {
           connected(true);
           if (data.index.length) bench(data.index);
         }
-        fail((old) => [...old, ...group.filter((k) => !data.stocks?.[k])]);
+        fail((old) => [
+          ...old,
+          ...group.filter((k) => !data.stocks?.[k] && !data.daily?.[k]),
+        ]);
         tickTime(Date.now() / 1000);
         const next = pos + group.length;
         move(next);
         if (next < symbols.length)
-          timer = window.setTimeout(() => batch(next), 1100);
+          timer = window.setTimeout(() => batch(next), 100);
         else run(false);
       } catch (e) {
         if (!ctrl.signal.aborted) {
@@ -667,6 +690,7 @@ function App() {
     "Workspace",
     "Watchlist",
     "Jurnal",
+    "Backtest",
     "Pengaturan",
   ];
   const tick = s.p >= 5000 ? 25 : s.p >= 2000 ? 10 : 5;
@@ -711,23 +735,30 @@ function App() {
           {feed ? "YAHOO · 1m" : sim ? "SIMULASI" : "CSV HISTORIS"}
         </mark>
         {feed && !online ? "Menunggu" : clock(s.z.time) + " WIB"}{" "}
-        <button className="source" onClick={() => open(6)}>
+        <button className="source" onClick={() => open(7)}>
           Sumber data
         </button>
       </header>
       <nav>
-        {[House, Search, Activity, LayoutGrid, Star, BookOpen, Settings].map(
-          (Icon, i) => (
-            <button
-              key={i}
-              className={page === i ? "active" : ""}
-              onClick={() => open(i, s.code)}
-            >
-              <Icon size={20} />
-              {pages[i]}
-            </button>
-          ),
-        )}
+        {[
+          House,
+          Search,
+          Activity,
+          LayoutGrid,
+          Star,
+          BookOpen,
+          ChartNoAxesCombined,
+          Settings,
+        ].map((Icon, i) => (
+          <button
+            key={i}
+            className={page === i ? "active" : ""}
+            onClick={() => open(i, s.code)}
+          >
+            <Icon size={20} />
+            {pages[i]}
+          </button>
+        ))}
       </nav>
       <main>
         {(page === 1 || full) && !local && (
@@ -737,12 +768,18 @@ function App() {
               <>
                 <progress max={total} value={cursor} />
                 <span>
-                  {cursor} / {total} diperiksa · {cursor - failures.length}{" "}
-                  tersedia
+                  {cursor} / {total} diperiksa ·{" "}
+                  {cursor - failures.length - Object.keys(daily).length}{" "}
+                  intraday · {Object.keys(daily).length} arsip ·{" "}
+                  {elapsed.toFixed(1)} dtk API
                 </span>
                 <details>
                   <summary>{failures.length} gagal</summary>
-                  {failures.join(", ")}
+                  {failures.map((k) => (
+                    <div key={k}>
+                      {k} · {errors[k] || "Tidak tersedia"}
+                    </div>
+                  ))}
                 </details>
                 {cursor === total ? (
                   <button onClick={begin}>Pindai ulang</button>
@@ -793,14 +830,46 @@ function App() {
             {missing && " • Tidak tersedia: " + missing}
           </div>
         )}
-        {feed && !online && page < 5 ? (
+        {(page === 1 || !online) && Object.keys(daily).length > 0 && (
+          <details className="archive">
+            <summary>
+              {Object.keys(daily).length} harga referensi · tanpa candle 1m ·
+              tidak masuk sinyal atau backtest
+            </summary>
+            <table>
+              <thead>
+                <tr>
+                  <th>Kode</th>
+                  <th>Harga</th>
+                  <th>Tanggal WIB</th>
+                  <th>Sumber</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(daily).map(([k, x]) => (
+                  <tr key={k}>
+                    <td>{k}</td>
+                    <td>{fmt(x.price)}</td>
+                    <td>
+                      {new Date(x.time * 1000).toISOString().slice(0, 10)}
+                    </td>
+                    <td>
+                      {x.reason.startsWith("Arsip") ? x.reason : "Harian"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
+        {feed && !online && page !== 5 && page !== 7 ? (
           <section>
             <h2>
               {full && cursor === total
                 ? "Tidak ada data tersedia"
                 : "Menunggu candle IDX"}
             </h2>
-            <button onClick={() => open(6)}>Pengaturan sumber data</button>
+            <button onClick={() => open(7)}>Pengaturan sumber data</button>
           </section>
         ) : (
           <>
@@ -1278,7 +1347,22 @@ function App() {
             )}
           </>
         )}{" "}
-        {page === 6 && (
+        {page === 6 && (!feed || online) && (
+          <Lab
+            key={feed + String(sim) + String(cursor)}
+            initial={s.code}
+            market={market}
+            running={running}
+            blocked={
+              new Set(
+                Object.keys(directory).filter(
+                  (k) => directory[k].board === "Pemantauan Khusus",
+                ),
+              )
+            }
+          />
+        )}
+        {page === 7 && (
           <section>
             <h1>Pengaturan · Data</h1>
             <h2>Yahoo Finance · Bursa Indonesia</h2>
