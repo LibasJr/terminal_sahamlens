@@ -278,7 +278,7 @@ function Planner({
     </section>
   );
 }
-import { DailyBrief, Fundamentals, dayOf, type Report } from "./Research";
+import { DailyBrief, Fundamentals, dayOf, type Report } from "./Research.tsx";
 import { Library } from "./Library";
 function App() {
   const [history, records] = state<Market | null>(null),
