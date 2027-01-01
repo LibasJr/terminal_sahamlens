@@ -9,7 +9,27 @@ import time as system_time
 
 from research import router as research_api
 
-app = FastAPI()
+import asyncio, os
+from contextlib import asynccontextmanager
+from issuers import refresh
+
+
+@asynccontextmanager
+async def lifespan(app):
+    async def watch():
+        while True:
+            await asyncio.sleep(21600 if os.getenv("IDX_CSV_URL") else 60)
+            await asyncio.to_thread(refresh)
+    await asyncio.to_thread(refresh)
+    task = asyncio.create_task(watch())
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+app = FastAPI(lifespan=lifespan)
 app.include_router(research_api)
 app.include_router(router)
 app.include_router(library)

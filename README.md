@@ -79,7 +79,9 @@ API lokal memvalidasi data di memori. Muat ulang untuk kembali ke Yahoo. Salinan
 
 ## Pemindaian pasar
 
-Buka http://127.0.0.1:8000/?scanner=1 dan klik **Pindai semua emiten**. Aplikasi membaca kode, nama dan papan dari C:\xampp\htdocs\SahamLens\sahamlens\all.csv. Di komputer lain setel $env:IDX_LIST ke lokasi CSV UTF-8 dengan kolom code,name,listing_board sebelum menjalankan server. File tidak disertakan di repo. Perbarui daftar sendiri bila ada perubahan emiten. Hanya kode empat huruf yang diproses.
+Buka http://127.0.0.1:8000/?scanner=1 → Scanner → **Master emiten** untuk mengimpor CSV UTF-8 dengan kolom `code,name,listing_board`. Data tersimpan di `.local/market.sqlite3`, di luar Git; **Pindai semua emiten** membaca master SQLite, bukan terminal lama.
+
+Untuk pembaruan otomatis, taruh snapshot lengkap di `.local/all.csv` atau atur `IDX_LIST` (Windows: `$env:IDX_LIST`) ke file lokal yang diperbarui oleh pemasok. Server memeriksa file saat mulai dan setiap menit. Gunakan satu sumber yang konsisten agar file lama tidak bersaing dengan impor manual. Alternatif: `IDX_CSV_URL` ke URL HTTPS tepercaya yang mengirim format CSV sama, tanpa redirect, diperiksa saat mulai dan tiap enam jam selama server aktif. Tidak ada URL bawaan. Sumber otomatis tidak boleh menghilangkan kode lama; snapshot dengan penghapusan/delisting perlu rekonsiliasi terpisah. Snapshot yang tidak valid tidak mengganti master aktif. Waktu di panel adalah waktu penyimpanan master, bukan tanggal validasi BEI.
 
 Scanner meminta maksimum 24 kode per kelompok dan memakai ulang koneksi HTTP. Mode Pantau tetap membatasi input ke 12 kode. Pemindaian satu putaran berlangsung selama tab terbuka. Jeda membatalkan kelompok yang sedang diproses, Lanjut mengulang kelompok tersebut. Bila ada HTTP 429, tunggu setidaknya dua menit sebelum melanjutkan. Klik jumlah gagal untuk melihat kode yang tidak mengembalikan candle. Data hilang tidak diganti simulasi. Muat ulang halaman menghapus hasil. Gunakan Muat snapshot IDX untuk daftar kecil.
 

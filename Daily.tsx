@@ -395,7 +395,7 @@ export default function Daily({
               Urutan skor gabungan
             </section>
           </div>
-          {!!data.unknownBoards && <p role="status">Papan belum terverifikasi untuk {data.unknownBoards} kode. Periksa IDX_LIST sebelum mengandalkan filter Pemantauan Khusus.</p>}
+          {!!data.unknownBoards && <p role="status">Papan belum terverifikasi untuk {data.unknownBoards} kode. Periksa Master emiten di Scanner sebelum mengandalkan filter Pemantauan Khusus.</p>}
           <Evidence data={data} />
           {data.evaluation && <section>
             <details>

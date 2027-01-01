@@ -1,4 +1,5 @@
 import Daily from "./Daily";
+import IssuerMaster from "./IssuerMaster";
 import { Newspaper } from "lucide-react";
 import { useState as state, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -971,6 +972,7 @@ function App() {
                 Pindai semua emiten
               </button>
             )}
+            <IssuerMaster />
           </section>
         )}
         {issue && !feed && <p>{issue}</p>}
