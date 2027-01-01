@@ -2,7 +2,7 @@
 
 ## Mulai Demo Trade
 
-Buka /?virtual=1 → **Daftar** untuk aktivasi atau pendaftaran. Kirim OTP ke email, isi 6 digit dan kata sandi baru (minimal 10 karakter), simpan kode pemulihan. OTP berlaku 5 menit, maksimal 5 percobaan, jeda 60 detik. Pengguna terminal lokal lama tetap masuk dengan nama pengguna. Akun email terpisah mulai Rp100 juta virtual.
+Buka **Demo Trade** → **Aktifkan email lama** atau **Daftar akun baru**. Keduanya memverifikasi kepemilikan email melalui OTP. Kirim ulang terkunci 60 detik setelah permintaan diterima; pengguna aktif pilih **Masuk**. Kirim OTP ke email, isi 6 digit dan kata sandi baru (minimal 10 karakter), simpan kode pemulihan. OTP berlaku 5 menit, maksimal 5 percobaan, jeda 60 detik. Pengguna terminal lokal lama tetap masuk dengan nama pengguna. Akun email terpisah mulai Rp100 juta virtual.
 
 Konfigurasi server saja: LENS_OTP_KEY acak minimal 32 byte serta LENS_SMTP_HOST, LENS_SMTP_FROM, LENS_SMTP_USER, LENS_SMTP_PASSWORD (LENS_SMTP_PORT: 465 TLS implisit atau 587 STARTTLS wajib). Jangan simpan rahasia dalam repo. Akses tetap loopback; sebelum produksi wajib uji pengiriman nyata, HTTPS, cookie Secure, pembatasan trafik dan kontrol akses seluruh API.
 

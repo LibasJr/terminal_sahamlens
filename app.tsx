@@ -105,6 +105,7 @@ function Plot({
     if(!data.length)return
     const chart = createChart(ref.current!, {
       autoSize: true,
+      handleScroll: { vertTouchDrag: false, horzTouchDrag: true },
       layout: { background: { color: "#111923" }, textColor: "#a8bacd" },
       grid: {
         vertLines: { color: "#203043" },
@@ -360,6 +361,7 @@ function App() {
     open(6, Object.keys(data)[0]);
   }
   const [market, setMarket] = state<Market>({}),
+    [showMenu, menu] = state(false),
     [page, go] = state(
       location.search === "?virtual=1"?12:location.search === "?evaluasi=1"?11:location.search === "?report=1"
         ? 10
@@ -606,6 +608,7 @@ function App() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   function open(i: number, k = code) {
+    menu(false);
     go(i);
     pick(k);
     filterBy("Semua");
@@ -667,6 +670,8 @@ function App() {
           : "Belum ada hasil. Periksa filter atau daftar pantauan."}
       </p>
     ) : (
+      <div className="quoteScroll" role="region" aria-label="Tabel saham" tabIndex={0}>
+      <small>Geser tabel untuk melihat kolom lainnya →</small>
       <table>
         <thead>
           <tr>
@@ -754,7 +759,7 @@ function App() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     );
   }
   const indicator = s ? trend(s.b) : null;
@@ -899,7 +904,13 @@ function App() {
           Sumber data
         </button>
       </header>
-      <nav>
+      <div className="phoneActions" role="group" aria-label="Akses cepat">
+        <button onClick={() => {open(0); window.scrollTo(0,0)}}>Dashboard</button>
+        <button onClick={() => {menu(false); search.current?.focus()}}>Cari</button>
+        <button onClick={() => {open(12); window.scrollTo(0,0)}}>Demo Trade</button>
+        <button aria-expanded={showMenu} aria-controls="sections" onClick={() => menu(!showMenu)}>{showMenu ? "Tutup" : "Menu"}</button>
+      </div>
+      <nav id="sections" className={showMenu ? "expanded" : ""}>
         {[
           House,
           Newspaper,ChartColumn,

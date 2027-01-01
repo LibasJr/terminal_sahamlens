@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Eye,
   EyeOff,
@@ -97,6 +97,23 @@ export function Auth({
     [key, save] = useState("");
   const reset = mode === "reset",
     login = mode === "login";
+  const activate = mode === "activate";
+  const [until, setUntil] = useState(() => {
+    try { return Number(sessionStorage.getItem("lensResendUntil")) || 0; }
+    catch { return 0; }
+  });
+  const [now, tick] = useState(Date.now);
+  const remaining = Math.max(0, Math.ceil((until - now) / 1000));
+  useEffect(() => {
+    if (!until || until <= Date.now()) return;
+    const update = () => {
+      tick(Date.now());
+      if (Date.now() >= until) clearInterval(timer);
+    };
+    const timer = setInterval(update, 250);
+    document.addEventListener("visibilitychange", update);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", update); };
+  }, [until]);
   function go(s: string) {
     if (busy) return;
     inform(false);
@@ -151,8 +168,11 @@ export function Auth({
                 <button onClick={() => go("login")} aria-pressed={login}>
                   Masuk
                 </button>
-                <button onClick={() => go("register")} aria-pressed={!login}>
-                  Daftar
+                <button onClick={() => go("register")} aria-pressed={mode === "register"}>
+                  Daftar akun baru
+                </button>
+                <button onClick={() => go("activate")} aria-pressed={activate}>
+                  Aktifkan email lama
                 </button>
               </div>
             )}
@@ -161,14 +181,14 @@ export function Auth({
                 ? "Ganti kata sandi"
                 : login
                   ? "Selamat datang"
-                  : "Daftar atau aktifkan akun"}
+                  : activate ? "Aktifkan email lama" : "Daftar akun baru"}
             </h1>
             <p>
               {reset
                 ? "Masukkan kode pemulihan yang Anda simpan."
                 : login
                   ? "Masuk untuk membuka portofolio virtual Anda."
-                  : "Aktifkan email lama SahamLens atau daftarkan email baru."}
+                  : activate ? "Gunakan email SahamLens lama dan buat kata sandi baru. Sudah aktif? Pilih Masuk." : "Gunakan email yang dapat Anda akses untuk menerima OTP."}
             </p>
             <form method="post"
                 key={mode}
@@ -211,15 +231,23 @@ export function Auth({
                   </div>
                 </label>
                 {!login && !reset && <>
-                  <button className="link19" type="button" disabled={busy} onClick={async e=>{
+                  <button className="link19" type="button" disabled={busy || remaining > 0} onClick={async e=>{
+                    if (Date.now() < until) return;
                     const email = e.currentTarget.form?.elements.namedItem("name") as HTMLInputElement;
                     if (!email.reportValidity()) return;
                     wait(true);note("");
-                    try {await api("otp",{email:email.value});inform(true);}
+                    try {
+                      await api("otp",{email:email.value});
+                      const start = Date.now();
+                      tick(start); setUntil(start + 60000); inform(true);
+                      try { sessionStorage.setItem("lensResendUntil", String(start + 60000)); }
+                      catch { /* in-memory timer remains active */ }
+                    }
                     catch(err){note((err as Error).message);}
                     finally {wait(false);}
-                  }}>{sent ? "Kirim ulang OTP" : "Kirim OTP ke email"}</button>
-                  {sent && <p role="status">Periksa email. OTP berlaku 5 menit. Kirim ulang setelah 60 detik.</p>}
+                  }}>{remaining ? `Kirim ulang dalam ${remaining} dtk` : sent ? "Kirim ulang OTP" : "Kirim OTP ke email"}</button>
+                  {error && <p role="alert">{error}</p>}
+                  {sent && <p role="status">Periksa email. OTP berlaku 5 menit. Jangan bagikan kode kepada siapa pun.</p>}
                   <label>Kode OTP
                     <div className="field19"><KeyRound />
                       <input required name="otp" inputMode="numeric" autoComplete="one-time-code"
@@ -264,7 +292,7 @@ export function Auth({
                       ? "Simpan kata sandi"
                       : login
                         ? "Masuk"
-                        : "Daftar dan masuk"}{" "}
+                        : activate ? "Aktifkan dan masuk" : "Daftar dan masuk"}{" "}
                   <ArrowRight />
                 </button>
                 {reset && (
@@ -279,7 +307,7 @@ export function Auth({
               </form>
           </>
         )}
-        {error && <p role="alert">{error}</p>}
+        {(login || reset) && error && <p role="alert">{error}</p>}
       </div>
     </div>
   );
@@ -359,6 +387,9 @@ export function Equity({
         />
         <circle cx={x(idx)} cy={y(v)} r="5" fill={color} />
       </svg>
+      {series.length > 1 && <input type="range" aria-label="Tinjau nilai portofolio" aria-valuetext={`${date(t)} ${fmt(v)}`}
+        min={0} max={series.length - 1} value={idx} style={{width:"100%",minHeight:44}}
+        onChange={e => select(Number(e.target.value))} />}
       <div className="axis19">
         <small>Modal awal · {fmt(initial)}</small>
         <small>

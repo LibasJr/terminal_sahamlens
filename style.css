@@ -987,3 +987,22 @@ nav button:last-child {
   body { box-sizing:border-box; min-height:100dvh; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
 }
 .quote19 a{display:block;color:#4acaff;margin-top:12px;font-size:14px}.quote19 small{background:none;border:none;padding:0;line-height:1.5;color:#a3bbd2}
+.phoneActions, .quoteScroll small { display:none }
+.quoteScroll { min-width:0; max-width:100%; overflow-x:auto }
+@media screen and (max-width:900px) {
+  .phoneActions { display:grid; grid-template-columns:auto auto auto auto; gap:3px; padding:4px; position:sticky; top:0; z-index:12; background:#0b1420 }
+  .phoneActions button { font-size:13px; justify-content:center; padding:4px; min-width:44px }
+  .phoneActions button, #sections button, .auth19 button, header input { min-height:44px }
+  #sections { display:none }
+  #sections.expanded { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:4px }
+  #sections button { width:100%; margin:0; font-size:13px; white-space:normal; text-align:left }
+  .auth19 .tabs19 { flex-wrap:wrap }
+  .tabs19 button:last-child { width:100% }
+  .auth19 input { font-size:16px; min-width:0 }
+  .auth19 .field19 button { min-width:44px }
+  .quoteScroll small { display:block; color:#adc3d6; padding:6px }
+  main :has(> table):not(.tv-lightweight-charts) { max-width:100%; overflow-x:auto }
+  .plot, .plot canvas { touch-action:pan-y !important }
+  main { min-width:0 }
+}
+
