@@ -14,6 +14,11 @@ def chart(price=100):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_lab_requires_local_master(self):
+        with self.assertRaises(h.HTTPException) as error:
+            h.lab_snapshot()
+        self.assertEqual(error.exception.status_code, 422)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

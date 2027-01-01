@@ -1,0 +1,35 @@
+import {simulate} from './ranking.ts';
+import {day} from './rating.ts';
+import {metrics} from './walk.ts';
+type Rows=number[][];
+function decode(rows:Rows){
+  return rows.map(([time,open,high,low,close,volume],i)=>{
+    if(![time,open,high,low,close,volume].every(Number.isFinite)||time%86400!==0||
+       (i && time<=rows[i-1][0])||volume<0||low<=0||low>Math.min(open,close)||high<Math.max(open,close))
+      throw Error('Arsip tidak valid. Perbarui riwayat.');
+    return {time,open,high,low,close,volume};
+  });
+}
+export function archive({index,series,boards,master}:{index:Rows;series:Record<string,Rows>;boards:Record<string,string>;master:number}){
+  const ihsg=decode(index), dates=new Map(ihsg.map((b,i)=>[day(b.time),i]));
+  let complete=0, bars=0, excluded=0;
+  const inputs=Object.entries(series).map(([code,rows])=>{
+    const daily=decode(rows).filter(b=>dates.has(day(b.time)));
+    bars+=daily.length;
+    if(daily.length===index.length)complete++;
+    if(boards[code]==='Pemantauan Khusus')excluded++;
+    return {code,board:boards[code],annual:[],daily};
+  });
+  if(!inputs.length||ihsg.length<26)throw Error('Arsip belum cukup');
+  const last=day(ihsg.at(-1)!.time);
+  const {stats,experiment:{forward}}=simulate(ihsg,inputs,last);
+  let equity=100, benchmark=100;
+  const curve=forward.usedPeriods.map(p=>{
+    const i=dates.get(p.date)!;
+    equity*=1+p.adaptive/100;
+    benchmark*=ihsg[i+5].close/ihsg[i+1].open;
+    return {...p,end:day(ihsg[i+5].time),equity,benchmark};
+  });
+  const regimes=[...new Set(curve.map(p=>p.regime))].map(name=>({name,...metrics(curve.filter(p=>p.regime===name).map(p=>p.adaptive))}));
+  return {stats,forward,curve,regimes,master,count:inputs.length,complete,excluded,bars,sessions:index.length,first:day(ihsg[0].time),last};
+}

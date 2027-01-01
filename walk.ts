@@ -60,6 +60,7 @@ export function walk(periods:Period[]) {
   const ledger=labels.map((): (number|null)[]=>[]);
   const valid=(p:Period)=>p.returns.every(x=>x!==null);
   const folds=[];
+  const usedPeriods:{date:string; regime:string; adaptive:number}[]=[];
   let missing=0, filtered=0, idle=0, untrained=0;
   for(let i=8;i<periods.length;i+=3){
     const train=periods.slice(i-8,i).filter(valid), test=periods.slice(i,i+3);
@@ -72,6 +73,7 @@ export function walk(periods:Period[]) {
       if(p.eligible<5){filtered++;continue;}
       if(!valid(p)){missing++;continue;}
       used++;
+      usedPeriods.push({date:p.date, regime:p.regime, adaptive:p.returns[k]!});
       for(let j=0;j<3;j++) ledger[j].push(p.returns[j]);
       ledger[3].push(p.returns[k]);
       // Half exposure sideways, full exposure bullish, otherwise cash.
@@ -81,6 +83,6 @@ export function walk(periods:Period[]) {
     }
     folds.push({start:test[0].date, rule:ready?labels[k]:"Latih kurang",train:train.length,used});
   }
-  return {folds, missing, filtered, idle, untrained,
+  return {usedPeriods, folds, missing, filtered, idle, untrained,
     results:labels.map((label,j)=>({label,...metrics(ledger[j])}))};
 }

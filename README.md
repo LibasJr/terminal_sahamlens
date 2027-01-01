@@ -1,4 +1,6 @@
-# SahamLens 0.12
+# SahamLens 0.13
+
+Scanner → Strategy Lab · SQLite → Uji arsip pasar. Worker menggunakan snapshot Yahoo lokal, tanpa fundamental dan tanpa harga pengganti. Kelengkapan menghitung keberadaan bar di semua sesi IHSG, bukan likuiditas. Master dan papan saat ini bukan daftar point-in-time. Perubahan papan, delisting dan aksi korporasi dapat membiaskan hasil. Kurva adaptif dan IHSG hanya mencakup grup valid yang sama, bukan buy-and-hold.
 
 Scanner → Riwayat harian → Perbarui riwayat (atau `python history.py` setelah master tersedia). Jalankan satu proses pembaruan pada satu waktu, satu worker server. Jalankan setelah 16.25 WIB; tidak ada cron bawaan. Pengambilan pertama meminta 730 hari kalender dari Yahoo Finance, berikutnya dari tujuh hari sebelum tanggal terakhir per kode. Deteksi split di rentang itu memicu unduhan ulang sejak awal arsip. Koreksi lebih lama di luar rentang bisa terlewat. SQLite `.local/market.sqlite3` menyimpan OHLCV tanpa interpolasi. Tanggal terakhir sama tidak menjamin sesi lengkap, likuiditas, atau finalitas data. `/api/history/BBCA` memakai waktu tengah malam WIB sesuai konvensi grafik lokal. Arsip ini terpisah dari Strategy Lab dan bukan daftar konstituen historis.
 

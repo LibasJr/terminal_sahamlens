@@ -1,4 +1,5 @@
 import Daily from "./Daily";
+import ArchivePanel from "./ArchivePanel";
 import HistoryPanel from "./HistoryPanel";
 import IssuerMaster from "./IssuerMaster";
 import { Newspaper } from "lucide-react";
@@ -933,6 +934,7 @@ function App() {
             )}
             <IssuerMaster />
             <HistoryPanel />
+            <ArchivePanel />
           </section>
         )}
         {issue && !feed && <p>{issue}</p>}

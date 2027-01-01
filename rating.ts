@@ -20,8 +20,7 @@ export const pct = (n: number) =>
   (n > 0 ? "+" : "") +
   n.toLocaleString("id-ID", { maximumFractionDigits: 2 }) +
   "%";
-const fmt = (n: number) =>
-  n.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+const fmt = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format;
 const ret = (current: number, base: number) => 100 * (current / base - 1);
 export function riskLevels(bars: Candle[]) {
   const window = bars.slice(-15);
@@ -58,10 +57,12 @@ export function reference(series: Candle[], nowWib: number) {
   };
 }
 export type Base = ReturnType<typeof reference>;
-export function technicalScore(input: Input, base: Base) {
+export function technicalScore(input: Input, base: Base, asOf?: number) {
   const { board } = input;
   if (board === "Pemantauan Khusus") throw Error("Papan pemantauan khusus");
-  const bars = input.daily.filter((b) => day(b.time) <= base.date);
+  const bars = asOf !== undefined && day(asOf) === base.date
+    ? input.daily.filter(b => b.time <= asOf)
+    : input.daily.filter(b => day(b.time) <= base.date);
   const last = bars.at(-1);
   if (!last || day(last.time) !== base.date)
     throw Error("Tanggal harga berbeda dari IHSG");

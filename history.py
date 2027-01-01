@@ -110,6 +110,31 @@ def status():
                 aligned=sum(t==index for n,t in stocks), session=time.strftime('%Y-%m-%d',time.gmtime(index)) if index else None)
 
 
+@router.get('/api/history-lab')
+def lab_snapshot():
+    from fastapi.responses import JSONResponse
+    from issuers import latest
+    init()
+    end = ((int(time.time()) + WIB - 985*60) // DAY + 1)*DAY
+    with connection() as db:
+        db.execute('BEGIN')
+        master = latest(db)[3]
+        if not master:
+            raise HTTPException(422, 'Impor master emiten terlebih dahulu.')
+        if lock.locked():
+            raise HTTPException(409, 'Tunggu pembaruan riwayat selesai.')
+        series = {}
+        for code, *bar in db.execute("""SELECT code,session,open,high,low,close,volume
+            FROM daily_yahoo WHERE session < ? ORDER BY code,session""", (end,)):
+            if code == 'IHSG' or code in master:
+                series.setdefault(code, []).append(bar)
+    index = series.pop('IHSG', [])
+    if len(index) < 26 or not series:
+        raise HTTPException(422, 'Riwayat saham atau IHSG belum cukup. Perbarui riwayat.')
+    return JSONResponse(dict(index=index, series=series, master=len(master), boards={k:v.get("board") for k,v in master.items()}),
+                        headers={'Cache-Control':'no-store'})
+
+
 @router.get('/api/history/{code}')
 def candles(code:str):
     init()

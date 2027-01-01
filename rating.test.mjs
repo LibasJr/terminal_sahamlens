@@ -1,4 +1,9 @@
 import { test } from "node:test";
+import {archive} from './archive.ts';
+test('archive rejects empty market and invalid candles instead of filling',()=>{
+  assert.throws(()=>archive({index:[],series:{},boards:{},master:0}),/belum cukup/);
+  assert.throws(()=>archive({index:[[0,null,null,null,null,null]],series:{},boards:{},master:0}),/tidak valid/);
+});
 import { context } from "./context.ts";
 import { valuation } from "./rating.ts";
 test("Fiscal shares, positive denominators and rupiah only", () => {

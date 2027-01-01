@@ -27,7 +27,7 @@ export function simulate(index: Candle[], inputs: Input[], cutoff: string) {
     const base = reference(sessions.slice(0, i + 1), Date.parse(day(sessions[i].time)) / 1000 + 86399);
     const ordered = universe.flatMap(x => {
       try {
-        const { bars, tech, vs, stretch } = technicalScore(x, base);
+        const { bars, tech, vs, stretch } = technicalScore(x, base, Date.parse(base.date)/1000 + 86399);
         const entryBonus = entryStatus(stretch) === "Dalam rentang" ? 20 : 0;
         const relativeBonus = vs > 0 ? 20 : 0;
         return [{ x, bars, tech, vs, bonus:[0, entryBonus, relativeBonus, entryBonus + relativeBonus] }];
