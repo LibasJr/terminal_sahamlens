@@ -2,7 +2,8 @@ import Daily from "./Daily";
 import ArchivePanel from "./ArchivePanel";
 import HistoryPanel from "./HistoryPanel";
 import IssuerMaster from "./IssuerMaster";
-import { Newspaper } from "lucide-react";
+import {Evaluation} from "./EvaluationPanel"
+import { Newspaper, ChartColumn } from "lucide-react";
 import { useState as state, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -305,7 +306,7 @@ function App() {
   }
   const [market, setMarket] = state<Market>({}),
     [page, go] = state(
-      location.search === "?report=1"
+      location.search === "?evaluasi=1"?11:location.search === "?report=1"
         ? 10
         : location.search === "?scanner=1"
           ? 1
@@ -783,7 +784,7 @@ function App() {
     "Teknikal",
     "Fundamental",
     "Pengaturan",
-    "Riset Harian",
+    "Riset Harian","Evaluasi",
   ];
 
   async function load(file: File) {
@@ -842,7 +843,7 @@ function App() {
       <nav>
         {[
           House,
-          Newspaper,
+          Newspaper,ChartColumn,
           Search,
           Activity,
           LayoutGrid,
@@ -853,7 +854,7 @@ function App() {
           BookOpen,
           Settings,
         ].map((Icon, pos) => {
-          const i = pos === 0 ? 0 : pos === 1 ? 10 : pos - 1;
+          const i = pos === 0 ? 0 : pos === 1 ? 10 : pos===2?11:pos-2;
           return (
             <button
               key={i}
@@ -885,7 +886,7 @@ function App() {
             <button onClick={() => reload((v) => v + 1)}>Perbarui data</button>
           )}
         </div>
-        {page !== 10 && (page === 1 || full) && !local && (
+        {page !== 11 && page !== 10 && (page === 1 || full) && !local && (
           <section className="bar">
             <b>Pasar IDX</b>
             {full ? (
@@ -938,7 +939,7 @@ function App() {
           </section>
         )}
         {issue && !feed && <p>{issue}</p>}
-        {page !== 10 && feed && (
+        {page !== 11 && page !== 10 && feed && (
           <div className="notice">
             {issue ||
               (online
@@ -992,7 +993,7 @@ function App() {
             </table>
           </details>
         )}
-        {!s && page !== 5 && page !== 9 ? (
+        {!s && page !==11 && page !== 5 && page !== 9 ? (
           <section>
             <h2>
               {!feed || issue || (full && cursor === total)
@@ -1431,6 +1432,7 @@ function App() {
             }
           />
         )}
+        {page===11&&<Evaluation/>}
         {page === 10 &&
           (local || !online || running ? (
             <section>
@@ -1517,7 +1519,7 @@ function App() {
 
           </section>
         )}
-        {s && page !== 10 && (
+        {s && page !== 11 && page !== 10 && (
           <footer>
             {online
 

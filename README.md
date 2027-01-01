@@ -1,4 +1,16 @@
-# SahamLens 0.14
+# SahamLens 0.15
+
+Buka **Evaluasi** pada server lokal setelah sinkronisasi riwayat dan pemeriksaan aksi korporasi. Pilih periode, urutkan hasil menurut biaya atau akurasi, lalu ekspor CSV untuk seluruh kombinasi. Riset Harian hanya memeringkat saham dalam cakupan laporan. Evaluasi menggunakan seluruh arsip. Skor fundamental terpisah karena data laporan historis sesuai tanggal publikasi belum tersedia untuk uji ini.
+
+## Evaluasi 30 Desember 2026
+
+Arsip mencakup 915 dari 962 saham dan 475 sesi IHSG sejak Januari 2025. Pada 2026, 35 dari 40 kombinasi memiliki grup lengkap. Mean reversion dengan filter dan stop 1 ATR serta target 2 ATR menghasilkan rerata tertinggi. Dari 100 posisi dalam 20 grup, 44% untung setelah [fee Stockbit](https://help.stockbit.com/id/article/transaksi-saham-berapa-biaya-trading-di-stockbit-sekuritas-1lbkyq9/) beli 0,15% dan jual 0,25%. Rerata +0,193% turun menjadi −0,007% dengan asumsi slippage 0,1% per sisi. Tingkat menang neto 43%, hasil majemuk −3,10%, drawdown maksimum 17,36%. Keluar H+3 menyamai tingkat menang namun rerata netonya −0,820%. Aturan H+5 v0.14 dengan filter yang sama menghasilkan −1,217%.
+
+Hasil tersebut eksploratif. Periode 2026 dipakai untuk memilih strategi. Uji ulang pada data baru sebelum mengandalkan peringkat. Rerata neto strategi teratas pada 2025 sekitar −0,89%. Tanpa grup yang bertepatan dengan aksi korporasi tercatat, rerata 2026 menjadi −0,335%.
+
+Setiap lima sesi, simulasi memilih lima saham berbobot sama dan masuk pada pembukaan sesi berikutnya. Semua durasi memakai grup lengkap hingga H+5 agar dapat dibandingkan. Kas dan data hilang dilaporkan terpisah dari rerata. Keuntungan dihitung dari harga tanpa dividen, meterai, pembulatan lot atau fraksi. Keanggotaan emiten saat ini dan seri yang hilang dapat membiaskan hasil.
+
+## Pemeriksaan data v0.14
 
 Setelah sinkronisasi selesai, jalankan `python3 actions.py` tanpa pembaruan bersamaan. Cek penutupan terhadap Yahoo (toleransi relatif 1e-5), catat rasio split dan nominal dividen; bukan validasi independen BEI, rights issue atau jaminan kelengkapan. Tidak menyesuaikan harga dua kali. Sinkronisasi membatalkan cek seri yang ditulis ulang.
 

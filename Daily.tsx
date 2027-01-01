@@ -5,7 +5,9 @@ import { simulate, type evaluate } from "./ranking";
 import { entryStatus } from "./rating";
 import type { Input } from "./rating";
 import { context, peers } from "./context";
+import {shortlist} from "./evaluation"
 type Snapshot = {
+  session?:ReturnType<typeof shortlist>;
   experiment?: ReturnType<typeof simulate>["experiment"];
   research?: ReturnType<typeof context>;
   evaluation?: ReturnType<typeof evaluate>;
@@ -34,7 +36,7 @@ function Evidence({data}: {data: Snapshot}) {
   const ret = (n: number | null) => n === null ? "—" : pct(n);
   return <div className="evidence">
     <section>
-      <h2>Fokus malam · Top 5 gabungan</h2>
+      <h2>Skor gabungan · untuk riset fundamental</h2>
       <div className="eScroll"><table><thead><tr>{["Kode","Sektor · pembanding","vs IHSG","vs sektor","Jarak EMA21","Smart Entry","PER / median","PBV / median"].map(s=><th key={s}>{s}</th>)}</tr></thead>
       <tbody>{data.rows.slice(0,5).map(r=>{
         const p=peers(r,data.rows), status=entryStatus(r.stretch);
@@ -241,6 +243,7 @@ export default function Daily({
       if (signal.aborted) return;
       const {stats, experiment} = simulate(index,inputs,base.date);
       const out = {
+        session:shortlist(index.filter((b:Input["daily"][number])=>new Date(b.time*1000).toISOString().slice(0,10)<=base.date),inputs.filter(i=>boards[i.code]?.board)),
         rows: rank(rows),
         research: context(index, inputs, base.date),
         evaluation: stats, experiment,
@@ -385,17 +388,15 @@ export default function Daily({
               {pct(data.base.five)} · 5 sesi
             </section>
             <section>
-              Fokus sesi berikutnya
-              <h1>
-                {data.rows
-                  .slice(0, 3)
-                  .map((x) => x.code)
-                  .join(" · ") || "—"}
-              </h1>
-              Urutan skor gabungan
+              Filter sesi berikutnya
+              <h1>{data.base.regime==="Bearish"?"Kas · bearish":data.session?.lists[7].picks.length===5?"5 pantauan":"Kas · belum cukup"}</h1>
+              Mean reversion + filter
             </section>
           </div>
           {!!data.unknownBoards && <p role="status">Papan belum terverifikasi untuk {data.unknownBoards} kode. Periksa Master emiten di Scanner sebelum mengandalkan filter Pemantauan Khusus.</p>}
+          {data.session&&<section className="next15"><h2>Daftar tinjauan · {data.base.date}</h2>
+          <p>IHSG {data.base.regime} · {data.session.eligible} saham likuid. {data.session.lists[7].picks.length===5?"Lima kandidat lolos syarat.":"Tidak ada grup lengkap yang lolos filter. Daftar berikut hanya pembanding tanpa filter."} Ranking teknikal ini terpisah dari skor gabungan. Hasil 2026 setelah slippage belum positif.</p>
+          <div className="tools">{(data.session.lists[7].picks.length===5?data.session.lists[7]:data.session.lists[6]).picks.map(x=><a key={x.code} href={"https://stockbit.com/symbol/"+x.code.toLowerCase()} target="_blank" rel="noreferrer">{x.code} · {fmt(x.z)} ATR</a>)}<button onClick={()=>open(11,"")}>Evaluasi strategi →</button></div></section>}
           <Evidence data={data} />
           {data.evaluation && <section>
             <details>

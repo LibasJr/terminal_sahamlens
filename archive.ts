@@ -1,3 +1,4 @@
+import {compare,shortlist} from './evaluation.ts';
 import {summarize,type Actions,type Groups} from './research.ts';
 import {simulate} from './ranking.ts';
 import {day} from './rating.ts';
@@ -33,5 +34,5 @@ export function archive({index,series,boards,master,actions={}}:{actions?:Action
     return {...p,end:day(ihsg[i+5].time),equity,benchmark};
   });
   const regimes=[...new Set(curve.map(p=>p.regime))].map(name=>({name,...metrics(curve.filter(p=>p.regime===name).map(p=>p.adaptive))}));
-  return {research:summarize(groups,actions),stats,forward,curve,regimes,master,count:inputs.length,complete,excluded,bars,sessions:index.length,first:day(ihsg[0].time),last};
+  return {evaluation:compare(groups),next:shortlist(ihsg,inputs),research:summarize(groups,actions),stats,forward,curve,regimes,master,count:inputs.length,complete,excluded,bars,sessions:index.length,first:day(ihsg[0].time),last};
 }

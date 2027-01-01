@@ -16,6 +16,10 @@ export function features(b:Candle[],atr:number){
  const cmf=total?tail.reduce((s,x)=>s+(x.high===x.low?0:x.volume*(2*x.close-x.high-x.low)/(x.high-x.low)),0)/total:null;
  return {hits,z,cmf};
 }
+export const ruleNames=['Dasar','Pullback','Breakout','Mean reversion']
+export function qualifies(hits:boolean[],z:number,regime:string,i:number,filter:boolean){
+ return hits[i]&&(!filter||(regime!=='Bearish'&&z<=1.5))
+}
 export function period(base:Base,ordered:Ranked[],dates:string[],future:Candle[],actions:Actions){
  const next=future.map(b=>day(b.time)), end=next[4];
  if(phase(base.date)!==phase(end))return [];
@@ -25,10 +29,10 @@ export function period(base:Base,ordered:Ranked[],dates:string[],future:Candle[]
    return [{x,vs,atr,...features(bars,atr)}];
  });
  const index=100*(future[4].close/future[0].open-1);
- return ['Dasar','Pullback','Breakout','Mean reversion'].flatMap((name,i)=>[false,true].map(filter=>{
+ return ruleNames.flatMap((name,i)=>[false,true].map(filter=>{
    const rule=name+(filter?' + filter':'');
    const blocked=filter&&base.regime==='Bearish';
-   const picks=blocked?[]:pool.filter(p=>p.hits[i]&&(!filter||p.z<=1.5)).slice(0,5);
+   const picks=blocked?[]:pool.filter(p=>qualifies(p.hits,p.z,base.regime,i,filter)).slice(0,5);
    const trades=picks.length<5?[]:picks.map(({x,atr,z,cmf})=>{
      const code=x.code,path=next.map(date=>x.prices.get(date)), result=exitTrade(path,atr,0);
      const events=actions[code]?.filter(([t])=>t>=future[0].time&&t<=future[4].time);
@@ -37,9 +41,12 @@ export function period(base:Base,ordered:Ranked[],dates:string[],future:Candle[]
      const open=path[0]?.open, close=path[4]?.close;
      const gross=result&&open&&close?100*(close/open-1):null;
      const net=result?.net??null;
+     const returns=[1,3].map(n=>exitTrade(path.slice(0,n),atr,0,n)?.net??null)
+     returns.push(net,exitTrade(path,atr,1)?.net??null,exitTrade(path,atr,2)?.net??null)
+
      const status=!result?'Data hilang':!events?'Belum audit':events.length?'Aksi korporasi':
        net!>=0?'Tidak rugi':gross!>=0?'Biaya':gross!<index?'Tertinggal IHSG':'Turun bersama pasar';
-     return {date:base.date,entry:next[0],end,rule,regime:base.regime,code,open,close,gross,net,index,status,z,cmf,sector,
+     return {date:base.date,entry:next[0],end,rule,regime:base.regime,code,open,close,gross,net,returns,index,status,z,cmf,sector,
        peers:peers.length,sectorExcess:mean(peers.map(p=>p.vs)),actions:events?.map(e=>e.join(':')).join('|')};
    });
    const missing=trades.some(t=>t.net===null);

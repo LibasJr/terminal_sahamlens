@@ -8,7 +8,7 @@ export function liquid(bars: Candle[], dates: string[]) {
     recent.reduce((s,b) => s + b.close*b.volume,0) / 20 >= 1_000_000_000;
 }
 
-export function exitTrade(path: (Candle | undefined)[], atr: number, stopATR: number) {
+export function exitTrade(path: (Candle | undefined)[], atr: number, stopATR: number, horizon=5) {
   const entry = path[0]?.open;
   if (!entry || !(entry > 0) || !(atr > 0) || !Number.isFinite(atr)) return null;
   const stop = entry - stopATR*atr, target = entry + stopATR*2*atr;
@@ -23,7 +23,7 @@ export function exitTrade(path: (Candle | undefined)[], atr: number, stopATR: nu
       if (b.low <= stop) return close(stop,"stop"); // conservative if both touched
       if (b.high >= target) return close(target,"target");
     }
-    if (i === 4) return close(b.close,"time");
+    if (i === horizon-1) return close(b.close,"time");
   }
   return null;
 }
