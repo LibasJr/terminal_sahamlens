@@ -444,3 +444,94 @@ a {
     height: auto;
   }
 }
+.bar,
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+}
+.bar progress {
+  accent-color: var(--c);
+  width: 15%;
+}
+.bar details {
+  max-width: 330px;
+  cursor: pointer;
+}
+.bar b {
+  margin-right: auto;
+}
+.pager {
+  justify-content: flex-end;
+  padding-bottom: 0;
+  margin-bottom: 0;
+  color: #abbed0;
+}
+.pager button:disabled {
+  opacity: 0.35;
+}
+.scan td {
+  padding: 10px 5px;
+}
+.scan .tools {
+  gap: 7px;
+}
+.scan button {
+  padding: 8px 10px;
+}
+.scan .star {
+  padding: 0 5px 0 0;
+}
+.scan .reason {
+  font-size: 14px;
+}
+.scan .primary {
+  padding: 14px;
+}
+.scan .tools input {
+  flex: 1;
+}
+.scan h1 span {
+  font-size: 16px;
+}
+@media (min-width: 1251px) {
+  .scan > section {
+    align-self: start;
+    position: sticky;
+    top: 10px;
+  }
+}
+.scan .preview {
+  margin-top: 12px;
+  margin-bottom: 0;
+  color: #a6bace;
+  font-size: 13px;
+}
+.scan .preview button {
+  padding: 4px 12px;
+}
+.reason.muted {
+  background: #132033;
+  color: #c9d7e5;
+  border-color: #30475f;
+}
+.setup.detected {
+  background: #093c33;
+  color: #48edad;
+  border-color: #207454;
+}
+.scan .tools input {
+  min-width: 145px;
+}
+.scan section p {
+  margin: 7px 0;
+}
+.scan .plot {
+  height: 26vh;
+}
+.p2.scan .plot {
+  height: 32vh;
+}

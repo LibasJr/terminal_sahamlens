@@ -101,28 +101,7 @@ function demo(i: number): Bar[] {
 }
 const sample: Market = Object.fromEntries(codes.map((c, i) => [c, demo(i)])),
   index = demo(10);
-function analyze(code: string, b: Bar[]) {
-  const z = b.at(-1)!,
-    prev = b.slice(-21, -1),
-    level = Math.max(...prev.map((x) => x.high)),
-    avg = prev.reduce((s, x) => s + x.volume, 0) / 20,
-    r = avg ? z.volume / avg : 0;
-  const p = z.close,
-    d = (p / b[0].open - 1) * 100,
-    v = b.reduce((s, x) => s + x.volume * x.close, 0),
-    vw = v / (b.reduce((s, x) => s + x.volume, 0) || 1);
-  const setup =
-    b.length < 21 || !avg || !vw
-      ? "Data kurang"
-      : p > level && r >= 1.5
-        ? "Breakout"
-        : r >= 2
-          ? "Volume Spike"
-          : p > vw && r >= 1.5
-            ? "Momentum"
-            : "Pantau";
-  return { code, b, p, d, v, vw, r, setup, level, z };
-}
+import { analyze, triggers } from "./engine";
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 function Plot({
   data,
@@ -336,7 +315,7 @@ function Planner({
 }
 function App() {
   const [market, setMarket] = state(sample),
-    [page, go] = state(0),
+    [page, go] = state(location.search === "?scanner=1" ? 1 : 0),
     [code, pick] = state("BBCA"),
     [fav, f] = state(() => read("lensFav")),
     [plans, save] = state(() => read("lensPlans")),
@@ -359,7 +338,44 @@ function App() {
     [missing, missingSet] = state("");
   const local = location.protocol === "file:";
   const sim = market === sample;
+
+  const [directory, setDirectory] = state<
+    Record<string, { name: string; board: string }>
+  >({});
+  const [running, run] = state(false),
+    [cursor, move] = state(0),
+    [failures, fail] = state<string[]>([]),
+    [needle, query] = state(""),
+    [sort, order] = state("Nilai"),
+    [offset, turn] = state(0);
+  const [preview, changePreview] = state(5),
+    [board, chooseBoard] = state("Semua papan");
+  const full = feed === "*";
+  const total = Object.keys(directory).length;
+  async function begin() {
+    try {
+      const res = await fetch("/api/universe"),
+        data = await res.json();
+      if (!res.ok) throw Error(data.detail);
+      stop();
+      setMarket(sample);
+      setDirectory(data);
+      move(0);
+      fail([]);
+      start("*");
+      run(true);
+      open(1);
+    } catch (e) {
+      warn(String(e));
+    }
+  }
   function stop() {
+    run(false);
+    chooseBoard("Semua papan");
+    setDirectory({});
+    move(0);
+    fail([]);
+
     start("");
     connected(false);
     warn("");
@@ -368,6 +384,10 @@ function App() {
   }
   useEffect(() => {
     if (!feed) return;
+    if (full) {
+      const timer = setInterval(() => tickTime(Date.now() / 1000), 10000);
+      return () => clearInterval(timer);
+    }
     const controller = new AbortController();
     let timer = 0;
     async function poll() {
@@ -398,6 +418,54 @@ function App() {
       clearInterval(clockTimer);
     };
   }, [feed]);
+
+  useEffect(() => {
+    if (!full || !running) return;
+    const ctrl = new AbortController();
+    const symbols = Object.keys(directory);
+    let timer = 0;
+    async function batch(pos: number) {
+      const group = symbols.slice(pos, pos + 12);
+      try {
+        const res = await fetch("/api/market?symbols=" + group.join(","), {
+          cache: "no-store",
+          signal: ctrl.signal,
+        });
+        const data = await res.json();
+        if (ctrl.signal.aborted) return;
+        if (
+          JSON.stringify(data.errors || data.detail || "").includes("HTTP 429")
+        )
+          throw Error("Batas penyedia tercapai. Tunggu sebelum melanjutkan.");
+        if (!res.ok && res.status !== 503) throw Error(data.detail);
+        if (res.ok) {
+          setMarket((old) => ({
+            ...(!pos || old === sample ? {} : old),
+            ...data.stocks,
+          }));
+          connected(true);
+          if (data.index.length) bench(data.index);
+        }
+        fail((old) => [...old, ...group.filter((k) => !data.stocks?.[k])]);
+        tickTime(Date.now() / 1000);
+        const next = pos + group.length;
+        move(next);
+        if (next < symbols.length)
+          timer = window.setTimeout(() => batch(next), 1100);
+        else run(false);
+      } catch (e) {
+        if (!ctrl.signal.aborted) {
+          warn(String(e));
+          run(false);
+        }
+      }
+    }
+    batch(cursor);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [full, running, directory]);
   function connect() {
     const symbols = draft.toUpperCase().replaceAll(" ", "");
     if (
@@ -409,6 +477,7 @@ function App() {
     }
     msg("");
     warn("");
+    if (full) stop();
     start(symbols);
     open(0, symbols.split(",")[0]);
   }
@@ -418,15 +487,17 @@ function App() {
     const age = now - (x.time - 25200 + 60);
     return !!issue || age > 120 || age < 0;
   };
-  const all = Object.entries(market).map(([k, b]) => {
-    const x = analyze(k, b);
-    if (online) {
-      if (stale(x.z)) x.setup = "Tertunda";
-      else if (b.length < 21 || b.at(-21)!.time !== x.z.time - 1200)
-        x.setup = "Data kurang";
-    }
-    return x;
-  });
+  const all = Object.entries(market).map(([k, b]) =>
+    analyze(
+      k,
+      b,
+      directory[k]?.board === "Pemantauan Khusus"
+        ? "PPK"
+        : online && stale(b.at(-1)!)
+          ? "Tertunda"
+          : "",
+    ),
+  );
   const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -442,19 +513,43 @@ function App() {
     go(i);
     pick(k);
     filterBy("Semua");
+    chooseBoard("Semua papan");
+    turn(0);
+    query("");
     m(0);
   }
-  const signals = all.filter(
-    (x) => !["Pantau", "Data kurang", "Tertunda"].includes(x.setup),
-  );
-  const rows =
+  const signals = all.filter((x) => triggers.includes(x.setup));
+  const matches =
     page === 4
       ? all.filter((x) => fav.includes(x.code))
       : page === 1 || page === 2
         ? (page === 2 ? signals : all).filter(
-            (x) => (filter === "Semua" || x.setup === filter) && x.r >= min,
+            (x) =>
+              (filter === "Semua" || x.setup === filter) &&
+              x.r >= min &&
+              (board === "Semua papan" || directory[x.code]?.board === board) &&
+              (x.code + " " + (directory[x.code]?.name || ""))
+                .toLowerCase()
+                .includes(needle.toLowerCase()),
           )
         : all;
+  if (page === 1 || page === 2)
+    matches.sort((a, b) =>
+      sort === "RVOL"
+        ? b.r - a.r
+        : sort === "Kode"
+          ? a.code.localeCompare(b.code)
+          : sort === "Perubahan"
+            ? b.d - a.d
+            : b.v - a.v,
+    );
+  const limit = 10,
+    from = Math.min(
+      offset,
+      Math.floor(Math.max(0, matches.length - 1) / limit) * limit,
+    );
+  const rows =
+    page === 1 || page === 2 ? matches.slice(from, from + limit) : matches;
   const s = rows.find((x) => x.code === code) || rows[0] || all[0];
   const delta = (n: number) => (
     <span className={n >= 0 ? "gain" : "loss"}>
@@ -525,7 +620,13 @@ function App() {
               </td>
               {signal && (
                 <td>
-                  <span className="setup">{x.setup}</span>
+                  <span
+                    className={
+                      triggers.includes(x.setup) ? "setup detected" : "setup"
+                    }
+                  >
+                    {x.setup}
+                  </span>
                 </td>
               )}
               <td>{fmt(x.p)}</td>
@@ -538,7 +639,13 @@ function App() {
                     <Spark bars={x.b} />
                   </td>
                   <td>
-                    <span className="setup">{x.setup}</span>
+                    <span
+                      className={
+                        triggers.includes(x.setup) ? "setup detected" : "setup"
+                      }
+                    >
+                      {x.setup}
+                    </span>
                   </td>
                 </>
               )}
@@ -603,7 +710,7 @@ function App() {
           <FlaskConical size={17} />
           {feed ? "YAHOO · 1m" : sim ? "SIMULASI" : "CSV HISTORIS"}
         </mark>
-        {clock(s.z.time)} WIB{" "}
+        {feed && !online ? "Menunggu" : clock(s.z.time) + " WIB"}{" "}
         <button className="source" onClick={() => open(6)}>
           Sumber data
         </button>
@@ -623,18 +730,64 @@ function App() {
         )}
       </nav>
       <main>
+        {(page === 1 || full) && !local && (
+          <section className="bar">
+            <b>Pasar IDX</b>
+            {full ? (
+              <>
+                <progress max={total} value={cursor} />
+                <span>
+                  {cursor} / {total} diperiksa · {cursor - failures.length}{" "}
+                  tersedia
+                </span>
+                <details>
+                  <summary>{failures.length} gagal</summary>
+                  {failures.join(", ")}
+                </details>
+                {cursor === total ? (
+                  <button onClick={begin}>Pindai ulang</button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      warn("");
+                      run(!running);
+                    }}
+                  >
+                    {running ? "Jeda" : "Lanjut"}
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    stop();
+                    setMarket(sample);
+                    open(1);
+                  }}
+                >
+                  Keluar
+                </button>
+              </>
+            ) : (
+              <button className="active" onClick={begin}>
+                Pindai semua emiten
+              </button>
+            )}
+          </section>
+        )}
+        {issue && !feed && <p>{issue}</p>}
         {feed && (
           <div className="notice">
             {issue
               ? issue + " • Pembaruan gagal"
               : online
-                ? "Yahoo Finance • Cek tiap 60 detik • Latensi tidak terverifikasi"
+                ? full
+                  ? "Yahoo Finance · Snapshot per kelompok"
+                  : "Yahoo Finance • Cek tiap 60 detik • Latensi tidak terverifikasi"
                 : "Mengambil data Yahoo Finance…"}
             {online && (
               <>
                 {" · "}
                 {s.code} • {stamp(s.z)} WIB{" "}
-                {stale(s.z) && <em>Data lama · sinyal dijeda</em>}
+                {stale(s.z) && <em>Data lama · sinyal saham ini dijeda</em>}
               </>
             )}
             {missing && " • Tidak tersedia: " + missing}
@@ -642,7 +795,11 @@ function App() {
         )}
         {feed && !online && page < 5 ? (
           <section>
-            <h2>Menunggu candle IDX</h2>
+            <h2>
+              {full && cursor === total
+                ? "Tidak ada data tersedia"
+                : "Menunggu candle IDX"}
+            </h2>
             <button onClick={() => open(6)}>Pengaturan sumber data</button>
           </section>
         ) : (
@@ -807,32 +964,39 @@ function App() {
                         {benchmark.length > 0 && <Plot data={benchmark} area />}
                       </section>
                       <section>
-                        <h2>Perubahan saham pantauan</h2>
+                        <h2>
+                          {full
+                            ? "12 saham teraktif"
+                            : "Perubahan saham pantauan"}
+                        </h2>
                         <div className="tiles">
-                          {all.map((x) => (
-                            <button
-                              key={x.code}
-                              style={{
-                                background:
-                                  x.d === 0
-                                    ? "#35485e"
-                                    : x.d > 0
-                                      ? "#087849"
-                                      : "#ac3042",
-                              }}
-                              onClick={() => open(3, x.code)}
-                            >
-                              {x.code}
-                              <strong>
-                                {x.d > 0 ? "+" : ""}
-                                {fmt(x.d)}%
-                              </strong>
-                              <small>
-                                {stamp(x.z).slice(5)}{" "}
-                                {stale(x.z) ? "· lama" : ""}
-                              </small>
-                            </button>
-                          ))}
+                          {[...all]
+                            .sort((a, b) => b.v - a.v)
+                            .slice(0, 12)
+                            .map((x) => (
+                              <button
+                                key={x.code}
+                                style={{
+                                  background:
+                                    x.d === 0
+                                      ? "#35485e"
+                                      : x.d > 0
+                                        ? "#087849"
+                                        : "#ac3042",
+                                }}
+                                onClick={() => open(3, x.code)}
+                              >
+                                {x.code}
+                                <strong>
+                                  {x.d > 0 ? "+" : ""}
+                                  {fmt(x.d)}%
+                                </strong>
+                                <small>
+                                  {stamp(x.z).slice(5)}{" "}
+                                  {stale(x.z) ? "· lama" : ""}
+                                </small>
+                              </button>
+                            ))}
                         </div>
                       </section>
                     </div>
@@ -858,19 +1022,26 @@ function App() {
                 <div>
                   <h1>{page === 1 ? "Scanner Saham" : "Pusat Signal"}</h1>
                   <div className="tools">
-                    {["Semua", "Momentum", "Breakout", "Volume Spike"].map(
-                      (x) => (
-                        <button
-                          key={x}
-                          className={filter === x ? "active" : ""}
-                          onClick={() => filterBy(x)}
-                        >
-                          {x}
-                        </button>
-                      ),
-                    )}
+                    {["Semua", ...triggers].map((x) => (
+                      <button
+                        key={x}
+                        className={filter === x ? "active" : ""}
+                        onClick={() => {
+                          filterBy(x);
+                          turn(0);
+                        }}
+                      >
+                        {x}
+                      </button>
+                    ))}
                     {page === 1 && (
-                      <select value={min} onChange={(e) => m(+e.target.value)}>
+                      <select
+                        value={min}
+                        onChange={(e) => {
+                          m(+e.target.value);
+                          turn(0);
+                        }}
+                      >
                         {[0, 1.5, 2, 3].map((x) => (
                           <option key={x} value={x}>
                             RVOL ≥ {fmt(x)}×
@@ -879,25 +1050,99 @@ function App() {
                       </select>
                     )}
                   </div>
-                  <section>{list(rows, page === 2)}</section>
+                  <div className="tools">
+                    <input
+                      placeholder="Cari kode atau emiten"
+                      value={needle}
+                      onChange={(e) => {
+                        query(e.target.value);
+                        turn(0);
+                      }}
+                    />
+                    {full && (
+                      <select
+                        aria-label="Papan"
+                        value={board}
+                        onChange={(e) => {
+                          chooseBoard(e.target.value);
+                          turn(0);
+                        }}
+                      >
+                        {[
+                          "Semua papan",
+                          ...new Set(
+                            Object.values(directory).map((x) => x.board),
+                          ),
+                        ].map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    )}
+                    <select
+                      aria-label="Urutkan"
+                      value={sort}
+                      onChange={(e) => {
+                        order(e.target.value);
+                        turn(0);
+                      }}
+                    >
+                      {["Nilai", "RVOL", "Perubahan", "Kode"].map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                    <span>{matches.length} hasil</span>
+                  </div>
+                  <section>
+                    {list(rows, page === 2)}
+                    {matches.length > limit && (
+                      <div className="pager">
+                        <button
+                          disabled={!from}
+                          onClick={() => turn(from - limit)}
+                        >
+                          ←
+                        </button>
+                        {from + 1}–{from + rows.length} dari {matches.length}
+                        <button
+                          disabled={from + limit >= matches.length}
+                          onClick={() => turn(from + limit)}
+                        >
+                          →
+                        </button>
+                      </div>
+                    )}
+                  </section>
                 </div>
                 {!!rows.length && (
                   <section>
                     {title}
-                    {names[codes.indexOf(s.code)]}　{s.setup}
-                    <Plot data={s.b} />
+                    {directory[s.code]?.name ||
+                      names[codes.indexOf(s.code)]}{" "}
+                    {directory[s.code]?.board}　{s.setup}
+                    <div className="tools preview">
+                      {[1, 5, 15].map((n) => (
+                        <button
+                          key={n}
+                          className={n === preview ? "active" : ""}
+                          onClick={() => changePreview(n)}
+                        >
+                          {n}m
+                        </button>
+                      ))}
+                      <span>Grafik · WIB</span>
+                    </div>
+                    <Plot data={s.b} step={preview} />
                     <h2>
-                      Detail kondisi　<small>{clock(s.z.time)} WIB</small>
+                      Sinyal 1m　<small>{clock(s.z.time)} WIB</small>
                     </h2>
-                    {page === 2 && (
-                      <p className="reason">
-                        {s.setup === "Breakout"
-                          ? "Penutupan melampaui high 20 candle sebelumnya dan RVOL ≥ 1,5×."
-                          : s.setup === "Volume Spike"
-                            ? "Volume minimal dua kali rata-rata 20 candle sebelumnya."
-                            : "Penutupan di atas VWAP dan RVOL ≥ 1,5×."}
-                      </p>
-                    )}
+                    <div
+                      className={
+                        triggers.includes(s.setup) ? "reason" : "reason muted"
+                      }
+                    >
+                      {s.reason}
+                      {!!s.cancel && <p>Level batal ≤ {fmt(s.cancel)}</p>}
+                    </div>
                     <p>
                       Volume relatif　<b>{fmt(s.r)}×</b>
                     </p>

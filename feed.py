@@ -75,3 +75,21 @@ async def market(symbols: str):
         raise HTTPException(503, "Feed tidak tersedia. " + next(iter(errors.values())))
     return dict(stocks=stocks, index=data["IHSG"] if "IHSG" not in errors else [],
                 errors=errors, checked=int(time.time()))
+
+@router.get("/api/universe")
+def universe():
+    """Read only the instrument identifiers and labels from the user's data file."""
+    import csv
+    import os
+    from pathlib import Path
+
+    path = Path(os.getenv("IDX_LIST", r"C:\xampp\htdocs\SahamLens\sahamlens\all.csv"))
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as file:
+            items = {row["code"]: {"name": row["name"], "board": row["listing_board"]}
+                     for row in csv.DictReader(file) if re.fullmatch("[A-Z]{4}", row["code"])}
+        if not items:
+            raise ValueError
+        return items
+    except (OSError, KeyError, TypeError, ValueError, csv.Error):
+        raise HTTPException(422, "Periksa IDX_LIST. Kolom wajib code,name,listing_board.")
