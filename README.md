@@ -1,4 +1,6 @@
-# SahamLens 0.9
+# SahamLens 0.10
+
+Riset Harian → Susun laporan baru untuk Fokus malam dan Strategy Lab. Arsip lama tidak dihitung ulang. Kelompok sektor internal hanya mencakup kode yang dipetakan di context.ts. Smart Entry membandingkan harga penutupan dengan EMA21 dalam satuan ATR14, bukan harga eksekusi. Pengujian memakai holdout kronologis tunggal per horizon, bukan walk-forward. Exit lintas batas dikeluarkan dan seluruh variasi dibandingkan pada tanggal sama. Data hilang dapat menyebabkan bias. Pemilihan aturan tidak mengubah skor gabungan atau mengeksekusi order.
 
 Riset Harian → Susun laporan → Backtest teknikal. Laporan lama tetap dapat dibaca; susun ulang untuk fitur baru. Sampel berasal dari daftar pilihan saat ini (bias seleksi), bukan seluruh BEI historis. Setiap penutupan, urutkan skor teknikal, lalu keunggulan 5 sesi vs IHSG dan kode. Fundamental tidak digunakan karena tanggal publikasi historis belum terverifikasi. Jangan tafsirkan sebagai validasi skor gabungan 65/35.
 

@@ -1,10 +1,12 @@
 import { useState, useRef, useEffect } from "react";
 import { Download, RefreshCw, Star, Printer } from "lucide-react";
 import { rank, reference, score, pct, type Base, type Rating } from "./rating";
-import { evaluate } from "./ranking";
+import { simulate, type evaluate } from "./ranking";
+import { entryStatus } from "./rating";
 import type { Input } from "./rating";
-import { context } from "./context";
+import { context, peers } from "./context";
 type Snapshot = {
+  experiment?: ReturnType<typeof simulate>["experiment"];
   research?: ReturnType<typeof context>;
   evaluation?: ReturnType<typeof evaluate>;
   unknownBoards?: number;
@@ -24,6 +26,36 @@ type Props = {
 };
 const fmt = (x: number) =>
   x.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+function Evidence({data}: {data: Snapshot}) {
+  const exp = data.experiment;
+  if (!exp) return null;
+  const multiple = (n: number | null) => n === null ? "—" : fmt(n)+"×";
+  const ret = (n: number | null) => n === null ? "—" : pct(n);
+  return <div className="evidence">
+    <section>
+      <h2>Fokus malam · Top 5 gabungan</h2>
+      <div className="eScroll"><table><thead><tr>{["Kode","Sektor · pembanding","vs IHSG","vs sektor","Jarak EMA21","Smart Entry","PER / median","PBV / median"].map(s=><th key={s}>{s}</th>)}</tr></thead>
+      <tbody>{data.rows.slice(0,5).map(r=>{
+        const p=peers(r,data.rows), status=entryStatus(r.stretch);
+        return <tr key={r.code}><td><b>{r.code}</b></td><td>{p.sector || "—"} · {p.count}</td>
+          <td>{fmt(r.vs)}</td><td>{p.relative===null?"—":fmt(p.relative)}</td>
+          <td>{r.stretch===null?"—":fmt(r.stretch)+" ATR"}</td><td className={status==="Jangan kejar"?"loss":""}>{status}</td>
+          <td>{multiple(r.valuation?.per ?? null)} / {multiple(p.per)}</td><td>{multiple(r.valuation?.pbv ?? null)} / {multiple(p.pbv)}</td></tr>;
+      })}</tbody></table></div>
+      <p>Selisih 5 sesi dalam poin persen. Sektor memakai saham lain dalam laporan; median hanya untuk akhir tahun buku sama. Rentang pantau: EMA21 sampai EMA21 + 1,5 ATR14. Bukan sinyal beli.</p>
+    </section>
+    <section>
+      <h2>Strategy Lab · Top 5 teknikal <small>Uji terpisah mulai {exp.start ?? "—"}</small></h2>
+      <div className="eScroll"><table><thead><tr>{["Keluar","Pilihan latih","N latih","Neto latih","N uji","Dasar uji","Neto uji","Selisih (pp)","Grup hilang"].map(s=><th key={s}>{s}</th>)}</tr></thead>
+      <tbody>{exp.lab.map(x=><tr key={x.h}><td>H+{x.h}</td><td>{x.rule ?? "Belum cukup data"}</td>
+        <td>{x.trained}</td><td>{ret(x.training)}</td><td>{x.tested}</td><td>{ret(x.baseline)}</td>
+        <td className={x.net===null?"":x.net>0?"gain":"loss"}>{ret(x.net)}</td>
+        <td>{x.net===null || x.baseline===null ? "—" : fmt(x.net-x.baseline)}</td><td>{x.skipped}</td></tr>)}</tbody></table></div>
+      <p>70% awal untuk memilih aturan per horizon, sisanya untuk uji. Dasar, bonus 20 poin untuk rentang Smart Entry, bonus 20 untuk mengungguli IHSG, atau keduanya. Minimal 20 grup latih dan lebih dari 5 kode.</p>
+      <p>Rata-rata neto per grup, bukan hasil majemuk. Beli buka H+1, jual tutup H+n. Biaya 0,15% / 0,25%, tanpa slippage atau stop. Daftar sekarang, bukan konstituen historis. Bukan validasi skor gabungan.</p>
+    </section>
+  </div>;
+}
 function chart(r: Rating) {
   const a = r.trail,
     lo = Math.min(...a),
@@ -195,10 +227,11 @@ export default function Daily({
         );
       }
       if (signal.aborted) return;
+      const {stats, experiment} = simulate(index,inputs,base.date);
       const out = {
         rows: rank(rows),
         research: context(index, inputs, base.date),
-        evaluation: evaluate(index, inputs, base.date),
+        evaluation: stats, experiment,
         unknownBoards: keys.filter(k => !boards[k]?.board).length,
         miss: miss.sort(),
         size: keys.length,
@@ -351,6 +384,7 @@ export default function Daily({
             </section>
           </div>
           {!!data.unknownBoards && <p role="status">Papan belum terverifikasi untuk {data.unknownBoards} kode. Periksa IDX_LIST sebelum mengandalkan filter Pemantauan Khusus.</p>}
+          <Evidence data={data} />
           {data.evaluation && <section>
             <details>
               <summary>Backtest teknikal · Top 5 / Top 10 · H+1, H+3, H+5</summary>

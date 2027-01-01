@@ -1,4 +1,4 @@
-import { day, type Input } from "./rating.ts";
+import { day, type Input, type Rating } from "./rating.ts";
 
 // Internal grouping of the default universe, not sector index constituents.
 const sectors: Record<string,string> = {
@@ -7,6 +7,23 @@ const sectors: Record<string,string> = {
   ICBP: "Konsumen primer", INDF: "Konsumen primer", UNVR: "Konsumen primer",
   PGAS: "Energi", PTBA: "Energi", ADRO: "Energi", AKRA: "Energi",
 };
+
+function median(values: (number | null)[]) {
+  const sorted = values.filter((x): x is number => x !== null && x > 0 && Number.isFinite(x)).sort((a,b)=>a-b);
+  const n = sorted.length;
+  return n ? (sorted[Math.floor((n-1)/2)] + sorted[Math.floor(n/2)]) / 2 : null;
+}
+
+export function peers(row: Rating, rows: Rating[]) {
+  const sector = sectors[row.code];
+  const others = rows.filter(x => sector && x.code !== row.code && sectors[x.code] === sector);
+  const fy = others.filter(x => x.year === row.year && x.valuation);
+  return {
+    sector, count: others.length,
+    relative: others.length ? row.vs - others.reduce((n,x)=>n+x.vs,0)/others.length : null,
+    per: median(fy.map(x=>x.valuation!.per)), pbv: median(fy.map(x=>x.valuation!.pbv)),
+  };
+}
 
 export function context(index: Input["daily"], inputs: Input[], cutoff: string) {
   const bars = index.filter(x => day(x.time) <= cutoff).slice(-11);

@@ -810,6 +810,12 @@ nav button:last-child {
   }
 }
 
+.evidence { display: grid; gap: 9px; margin: 9px 0; grid-template-columns: minmax(0,1fr); }
+.evidence .eScroll { overflow-x: auto; }
+.evidence td, .evidence th { white-space: nowrap; text-align: right; }
+.evidence td:nth-child(-n+2), .evidence th:nth-child(-n+2) { text-align: left; }
+.evidence p { font-size: 12px; color: #a8b9ca; margin: 6px 0 0; }
+.evidence h2 small { color: var(--c); }
 /* Midnight Terminal · shared market shell */
 @media screen {
   header, nav, .phase, .pair { background: #0d131c; }

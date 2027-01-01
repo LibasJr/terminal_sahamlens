@@ -1,8 +1,15 @@
-import { day, reference, technicalScore, type Input } from "./rating.ts";
+import { entryStatus, day, reference, technicalScore, type Input } from "./rating.ts";
 import type { Candle } from "./engine.ts";
 
 // Keep the selection fixed before checking any future fills.
+const rules = ["Dasar", "Smart Entry", "Kekuatan relatif", "Kombinasi"];
+const bucket = () => ({count:0, sum:0, skipped:0});
+const average = (b: ReturnType<typeof bucket>) => b.count ? b.sum / b.count : null;
+
 export function evaluate(index: Candle[], inputs: Input[], cutoff: string) {
+  return simulate(index,inputs,cutoff).stats;
+}
+export function simulate(index: Candle[], inputs: Input[], cutoff: string) {
   const sessions = index.filter(b => day(b.time) <= cutoff);
   if (!sessions.length || day(sessions.at(-1)!.time) !== cutoff)
     throw Error("Tanggal akhir IHSG tidak ditemukan");
@@ -12,20 +19,25 @@ export function evaluate(index: Candle[], inputs: Input[], cutoff: string) {
   const stats = [5, 10].flatMap(size => [1, 3, 5].map(h => ({
     size, h, count: 0, skipped: 0, wins: 0, total: 0, benchmark: 0,
   })));
+  const split = 20 + Math.floor((sessions.length - 20) * 0.7);
+  const trials = [1,3,5].map(h => ({ h, train:rules.map(bucket), test:rules.map(bucket) }));
   for (let i = 20; i < sessions.length - 1; i++) {
     const base = reference(sessions.slice(0, i + 1), Date.parse(day(sessions[i].time)) / 1000 + 86399);
     const ordered = universe.flatMap(x => {
       try {
-        const { tech, vs } = technicalScore(x, base);
-        return [{ x, tech, vs }];
+        const { tech, vs, stretch } = technicalScore(x, base);
+        const entryBonus = entryStatus(stretch) === "Dalam rentang" ? 20 : 0;
+        const relativeBonus = vs > 0 ? 20 : 0;
+        return [{ x, tech, vs, bonus:[0, entryBonus, relativeBonus, entryBonus + relativeBonus] }];
       } catch { return []; } // Ineligible at the decision date
     }).sort((a,b) => b.tech - a.tech || b.vs - a.vs || a.x.code.localeCompare(b.x.code));
     const entry = sessions[i+1];
-    for (const s of stats) {
-      const exit = sessions[i+s.h];
-      if (!exit || ordered.length < s.size) continue;
+    // Freeze all orderings before looking up any fill. Ties retain baseline order.
+    const lists = rules.map((_,k) => [...ordered].sort((a,b) =>
+      (b.tech + b.bonus[k]) - (a.tech + a.bonus[k])));
+    function fill(list: typeof ordered, size: number, exit: Candle) {
       let sum = 0, wins = 0, fills = 0;
-      for (const { x } of ordered.slice(0,s.size)) {
+      for (const { x } of list.slice(0,size)) {
         const a = x.prices.get(day(entry.time)), b = x.prices.get(day(exit.time));
         if (!a || !b || !(a.volume > 0 && b.volume > 0 && a.open > 0 && b.close > 0)) continue;
         const net = 100 * (b.close * 0.9975 / (a.open * 1.0015) - 1);
@@ -33,12 +45,37 @@ export function evaluate(index: Candle[], inputs: Input[], cutoff: string) {
         wins += Number(net > 0);
         fills++;
       }
-      if (fills !== s.size) { s.skipped++; continue; }
+      return fills === size ? {sum,wins} : null;
+    }
+    for (const trial of trials) {
+      const exit = sessions[i+trial.h];
+      if (!exit || ordered.length < 5) continue;
+      const buckets = i >= split ? trial.test : i + trial.h < split ? trial.train : null;
+      if (!buckets) continue; // Purge exits crossing the training boundary.
+      const results = lists.map(list => fill(list,5,exit));
+      // Compare rules on identical dates, without substituting missing members.
+      if (results.some(x=>!x)) { buckets.forEach(b=>b.skipped++); continue; }
+      buckets.forEach((b,k) => { b.count++; b.sum += results[k]!.sum / 5; });
+    }
+    for (const s of stats) {
+      const exit = sessions[i+s.h];
+      if (!exit || ordered.length < s.size) continue;
+      const result = fill(ordered,s.size,exit);
+      if (!result) { s.skipped++; continue; }
+      const {sum,wins} = result;
       s.total += sum / s.size;
       s.wins += wins;
       s.benchmark += 100 * (exit.close / entry.open - 1);
       s.count++;
     }
   }
-  return stats;
+  const lab = trials.map(({h,train,test}) => {
+    const best = train.reduce((k,b,j) => b.sum > train[k].sum ? j : k, 0);
+    const eligible = train[0].count >= 20 && universe.length > 5;
+    return { h, rule:eligible ? rules[best] : null, trained:train[0].count,
+      training:eligible ? average(train[best]) : null, tested:test[0].count,
+      baseline:average(test[0]), net:eligible ? average(test[best]) : null,
+      skipped:train[0].skipped + test[0].skipped };
+  });
+  return { stats, experiment:{ start:sessions[split] ? day(sessions[split].time) : null, lab } };
 }

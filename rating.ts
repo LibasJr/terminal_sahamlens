@@ -94,7 +94,14 @@ export function technicalScore(input: Input, base: Base) {
     ["RSI 14 · 50–70", fmt(rsi), rsi >= 50 && rsi <= 70 ? 15 : 0, 15],
   ];
   const tech = technical.reduce((n, x) => n + x[2], 0);
-  return { bars, last, delta, technical, tech, high, low, ratio, vs };
+  const atr = riskLevels(bars)?.atr;
+  const stretch = atr && atr > 0 ? (last.close - slow) / atr : null;
+  return { bars, last, delta, technical, tech, high, low, ratio, vs, stretch };
+}
+export function entryStatus(stretch: number | null) {
+  if (stretch === null || !Number.isFinite(stretch)) return "ATR tidak valid";
+  if (stretch < 0) return "Di bawah tren";
+  return stretch > 1.5 ? "Jangan kejar" : "Dalam rentang";
 }
 export function valuation(price: number, y: Annual) {
   const n = y.OrdinarySharesNumber;
@@ -105,7 +112,7 @@ export function valuation(price: number, y: Annual) {
 
 export function score(input: Input, base: Base) {
   const { code, annual } = input;
-  const { bars, last, delta, technical, tech, high, low, ratio, vs } = technicalScore(input, base);
+  const { bars, last, delta, technical, tech, high, low, ratio, vs, stretch } = technicalScore(input, base);
   const [y, p] = annual
     .filter((a) => a.end <= base.date)
     .sort((a, b) => b.end.localeCompare(a.end));
@@ -160,6 +167,7 @@ export function score(input: Input, base: Base) {
   return {
     code,
     price: last.close,
+    stretch,
     risk: riskLevels(bars),
     valuation: valuation(last.close, y),
     delta,

@@ -33,6 +33,35 @@ test("No substitution for missing exit; no unfinished sessions", () => {
   assert.equal(evaluate(bench,group.slice(0,9),"2026-02-26")[5].count,0);
 });
 import assert from "node:assert/strict";
+import { simulate } from "./ranking.ts";
+import { entryStatus, day } from "./rating.ts";
+import { peers } from "./context.ts";
+test("EMA distance guard boundaries",()=>{
+  assert.equal(entryStatus(null),"ATR tidak valid");
+  assert.equal(entryStatus(-0.01),"Di bawah tren");
+  assert.equal(entryStatus(1.5),"Dalam rentang");
+  assert.equal(entryStatus(1.501),"Jangan kejar");
+});
+test("Peer returns exclude self, valuation excludes mismatched fiscal years",()=>{
+  const a={code:"BMRI",vs:4,year:"2025",valuation:{per:100,pbv:100}};
+  const b={...a,code:"BBRI",vs:2,valuation:{per:8,pbv:2}};
+  const c={...a,code:"BBCA",vs:0,year:"2024"};
+  assert.deepEqual(peers(a,[a,b,c]),{sector:"Keuangan",count:2,relative:3,per:8,pbv:2});
+  assert.equal(peers(a,[a]).relative,null);
+});
+test("Holdout isolates all training exits; changing test returns leaves choices fixed",()=>{
+  const series=Array.from({length:100},(_,i)=>({...bench[0],time:bench[0].time+i*86400}));
+  const run=price=>simulate(series,group.map(x=>({...x,daily:series.map((b,i)=>i<76?b:{...b,close:price,high:price+1,low:price-1})})),day(series[99].time)).experiment;
+  const a=run(105), b=run(95);
+  assert.equal(a.start,day(series[76].time));
+  assert.deepEqual(a.lab.map(x=>[x.trained,x.tested]),[[55,23],[53,21],[51,19]]);
+  for(const [i,x] of a.lab.entries()) {
+    assert.equal(x.training,b.lab[i].training);
+    assert.equal(x.rule,b.lab[i].rule);
+    assert.ok(x.net>0 && b.lab[i].net<0);
+  }
+  assert.equal(simulate(bench,group,day(bench[25].time)).experiment.lab[0].rule,null);
+});
 import { score, rank, reference, riskLevels } from "./rating.ts";
 
 const daily = Array.from({ length: 22 }, (_, i) => ({
