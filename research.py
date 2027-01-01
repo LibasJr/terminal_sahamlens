@@ -8,6 +8,8 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
+from urllib.error import HTTPError
+from urllib3.exceptions import HTTPError as TransportError
 from feed import pool, request_chart, normalize
 
 router = APIRouter()
@@ -21,6 +23,8 @@ def annual(code):
            f"?symbol={symbol}&type=" + ",".join("annual"+x for x in fields)
            + f"&period1={int(time.time())-6*366*86400}&period2={int(time.time())}")
     r = pool.request("GET", url, headers={"User-Agent":"Mozilla/5.0 SahamLens/0.8"})
+    if r.status == 429:
+        raise HTTPException(429, "Batas Yahoo tercapai. Coba lagi nanti.")
     if r.status != 200:
         return []
     years = {}
@@ -60,8 +64,15 @@ def research(code:str):
     out = {"code":code,"annual":[],"bank":[],"daily":[]}
     for key,fn in [("annual",annual),("bank",bank),
                    ("daily",lambda k:normalize(request_chart(k,"range=6mo&interval=1d"),time.time(),multi=True))]:
+        if code=="IHSG" and key!="daily":
+            continue
         try:
             out[key] = fn(code)
+        except HTTPError as exc:
+            if exc.code==429:
+                raise HTTPException(429, "Batas Yahoo tercapai. Coba lagi nanti.")
+        except TransportError:
+            continue
         except (OSError,ValueError,TypeError,KeyError,IndexError,csv.Error):
             continue
     cache[code]=(time.time()+300,out)

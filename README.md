@@ -1,4 +1,4 @@
-# SahamLens 0.7.1
+# SahamLens 0.8
 
 Terminal desktop pribadi berbasis React, TypeScript, Lightweight Charts dan FastAPI. Data bawaan sintetis. Tidak mengirim order.
 
@@ -15,6 +15,18 @@ python -m venv .venv
 ```
 
 Buka http://127.0.0.1:8000 untuk impor. Untuk simulasi tanpa server cukup buka dist/SahamLens.html setelah build. npm run dev hanya untuk UI simulasi. Ctrl+K mencari kode saham. Watchlist dan rencana disimpan per origin browser, sehingga data dari file lokal dan server terpisah.
+
+## Riset Harian
+
+Buka /?report=1 pada server lokal, pilih cakupan, lalu klik Susun laporan. Pilihan awal adalah saham yang dimuat. Watchlist memakai favorit browser. Setelah pemindaian pasar, pilihan 30 teraktif memakai estimasi nilai transaksi (penutupan tiap menit × volume) dari hasil yang tersedia pada tanggal acuan IHSG. Emiten papan pemantauan khusus dilewati jika teridentifikasi. Skor tinggi di kelompok ini tidak berarti peringkat tertinggi di seluruh BEI.
+
+Laporan memakai data harian Yahoo hingga penutupan terakhir. Candle tanggal berjalan baru dipakai mulai 16.25 WIB. Cek tanggal acuan, hari libur dan pengumuman sebelum menyusun rencana. Data yang tidak sebanding dikeluarkan dengan alasan. Laporan memakai informasi tahunan terbaru yang tersedia saat dijalankan, bukan rekonstruksi informasi masa lalu.
+
+- Teknikal: EMA 9 > 21 (25), tutup > EMA 21 (20), unggul dari IHSG selama 5 sesi (20), naik disertai volume minimal 1,2 kali rerata 20 sesi sebelumnya (20), RSI 14 di 50–70 (15).
+- Fundamental: laba positif (30), ROE rata-rata ekuitas (maksimum 40), pertumbuhan laba tahunan (maksimum 30). Harus ada dua FY berurutan dengan mata uang sama, ekuitas positif, periode terbaru maksimal 548 hari. Ambang lengkap ada di menu Metode.
+- Skor gabungan = 65% teknikal + 35% fundamental. Jika sama, urutkan lewat teknikal, selisih return terhadap IHSG, lalu kode. Bobot eksperimental tidak diuji profitabilitasnya. Ini daftar observasi tanpa instruksi order.
+
+Laporan terakhir dan hingga lima kombinasi sesi/cakupan disimpan dalam localStorage browser. Cetak mengikuti tampilan aktif. Ekspor CSV memuat seluruh urutan gabungan dan alasan pengecualian. Simpan CSV untuk mengarsipkan beberapa watchlist berbeda pada sesi yang sama.
 
 ## Penyimpanan dan uji lintas hari
 
@@ -85,6 +97,7 @@ Level batal hanya referensi kondisi, tanpa pelacakan order. Nilai dan VWAP mengg
 Kalkulator posisi beli memakai 100 saham per lot, biaya total dan selisih eksekusi per saham yang diisi pengguna. Jurnal menyimpan rencana saja. Strategi belum diuji untuk transaksi riil.
 
 [Lightweight Charts™ © TradingView, Inc.](https://www.tradingview.com/)
+
 
 
 

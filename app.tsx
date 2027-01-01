@@ -1,3 +1,5 @@
+import Daily from "./Daily";
+import { Newspaper } from "lucide-react";
 import { useState as state, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -341,7 +343,13 @@ function App() {
     open(6, Object.keys(data)[0]);
   }
   const [market, setMarket] = state(sample),
-    [page, go] = state(location.search === "?scanner=1" ? 1 : 0),
+    [page, go] = state(
+      location.search === "?report=1"
+        ? 10
+        : location.search === "?scanner=1"
+          ? 1
+          : 0,
+    ),
     [code, pick] = state("BBCA"),
     [fav, f] = state(() => read("lensFav")),
     [plans, save] = state(() => read("lensPlans")),
@@ -814,6 +822,7 @@ function App() {
     "Teknikal",
     "Fundamental",
     "Pengaturan",
+    "Riset Harian",
   ];
   const tick = s.p >= 5000 ? 25 : s.p >= 2000 ? 10 : 5;
   async function load(file: File) {
@@ -869,6 +878,7 @@ function App() {
       <nav>
         {[
           House,
+          Newspaper,
           Search,
           Activity,
           LayoutGrid,
@@ -878,16 +888,19 @@ function App() {
           Activity,
           BookOpen,
           Settings,
-        ].map((Icon, i) => (
-          <button
-            key={i}
-            className={page === i ? "active" : ""}
-            onClick={() => open(i, s.code)}
-          >
-            <Icon size={20} />
-            {pages[i]}
-          </button>
-        ))}
+        ].map((Icon, pos) => {
+          const i = pos === 0 ? 0 : pos === 1 ? 10 : pos - 1;
+          return (
+            <button
+              key={i}
+              className={page === i ? "active" : ""}
+              onClick={() => open(i, s.code)}
+            >
+              <Icon size={20} />
+              {pages[i]}
+            </button>
+          );
+        })}
       </nav>
       <main>
         <div className="phase">
@@ -907,7 +920,7 @@ function App() {
             <button onClick={() => reload((v) => v + 1)}>Perbarui data</button>
           )}
         </div>
-        {(page === 1 || full) && !local && (
+        {page !== 10 && (page === 1 || full) && !local && (
           <section className="bar">
             <b>Pasar IDX</b>
             {full ? (
@@ -957,7 +970,7 @@ function App() {
           </section>
         )}
         {issue && !feed && <p>{issue}</p>}
-        {feed && (
+        {page !== 10 && feed && (
           <div className="notice">
             {issue ||
               (online
@@ -1027,6 +1040,11 @@ function App() {
               <>
                 <h1>
                   Ringkasan Pasar{" "}
+                  {online && (
+                    <button className="goReport" onClick={() => open(10)}>
+                      Riset Harian →
+                    </button>
+                  )}
                   <small>
                     {online
                       ? "IDX · " + all.length + " saham"
@@ -1531,7 +1549,8 @@ function App() {
         {(page === 7 || page === 8) && (!feed || online) && (
           <>
             <h1>
-              {page === 7 ? "Analisis Teknikal" : "Analisis Fundamental"}{" · "}
+              {page === 7 ? "Analisis Teknikal" : "Analisis Fundamental"}
+              {" · "}
               <b>{s.code}</b>
             </h1>
             {switcher}
@@ -1583,6 +1602,41 @@ function App() {
             }
           />
         )}
+        {page === 10 &&
+          (local || !online || running ? (
+            <section>
+              <h2>Riset Harian</h2>
+              {running
+                ? "Jeda atau selesaikan pemindaian terlebih dahulu."
+                : local
+                  ? "Gunakan server lokal untuk menyusun laporan."
+                  : issue ||
+                    "Memerlukan data Yahoo. Muat saham melalui Sumber data."}
+            </section>
+          ) : (
+            <Daily
+              symbols={Object.keys(market)}
+              activeList={
+                full
+                  ? [...all]
+                      .filter(
+                        (x) => directory[x.code]?.board !== "Pemantauan Khusus",
+                      )
+                      .sort((a, b) => b.v - a.v)
+                      .map((x) => ({ code: x.code, date: dayOf(x.z.time) }))
+                  : []
+              }
+              favorites={fav}
+              open={open}
+              toggle={(k) => {
+                const next = fav.includes(k)
+                  ? fav.filter((v) => v !== k)
+                  : [...fav, k];
+                f(next);
+                store("lensFav", next);
+              }}
+            />
+          ))}
         {page === 9 && (
           <section>
             <h1>Pengaturan · Data</h1>
@@ -1643,22 +1697,23 @@ function App() {
             </button>
           </section>
         )}
-        <footer>
-          {sim
-            ? "Data simulasi"
-            : online
-              ? "Yahoo Finance • estimasi dari candle 1 menit"
-              : origin +
-                " • " +
-                new Date(s.z.time * 1000).toISOString().slice(0, 10)}{" "}
-          · Perubahan sejak pembukaan data · Tanpa koneksi broker ·{" "}
-          <a href="https://www.tradingview.com/">
-            Lightweight Charts™ © TradingView, Inc.
-          </a>
-        </footer>
+        {page !== 10 && (
+          <footer>
+            {sim
+              ? "Data simulasi"
+              : online
+                ? "Yahoo Finance • estimasi dari candle 1 menit"
+                : origin +
+                  " • " +
+                  new Date(s.z.time * 1000).toISOString().slice(0, 10)}{" "}
+            · Perubahan sejak pembukaan data · Tanpa koneksi broker ·{" "}
+            <a href="https://www.tradingview.com/">
+              Lightweight Charts™ © TradingView, Inc.
+            </a>
+          </footer>
+        )}
       </main>
     </>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
-

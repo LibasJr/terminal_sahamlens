@@ -1,11 +1,11 @@
 {
   "name": "terminal_sahamlens",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "SahamLens personal IDX terminal",
   "scripts": {
     "build": "tsc --noEmit && vite build && node bundle.mjs",
     "dev": "vite",
-    "test": "node --test engine.test.mjs"
+    "test": "node --test engine.test.mjs rating.test.mjs"
   },
   "repository": {
     "type": "git",

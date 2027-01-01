@@ -1,0 +1,516 @@
+import { useState, useRef, useEffect } from "react";
+import { Download, RefreshCw, Star, Printer } from "lucide-react";
+import { rank, reference, score, pct, type Base, type Rating } from "./rating";
+type Snapshot = {
+  base: Base;
+  rows: Rating[];
+  miss: string[];
+  size: number;
+  at: string;
+  scope: string;
+};
+type Props = {
+  symbols: string[];
+  activeList: { code: string; date: string }[];
+  favorites: string[];
+  toggle: (code: string) => void;
+  open: (page: number, code: string) => void;
+};
+const fmt = (x: number) =>
+  x.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+function chart(r: Rating) {
+  const a = r.trail,
+    lo = Math.min(...a),
+    hi = Math.max(...a);
+  return (
+    <svg width="84" height="30" viewBox="0 0 84 30">
+      <polyline
+        fill="none"
+        stroke={r.price >= a[0] ? "#26de92" : "#ff6778"}
+        strokeWidth="2"
+        points={a
+          .map((v, i) =>
+            [2 + i * 4, 27 - (24 * (v - lo)) / (hi - lo || 1)].join(","),
+          )
+          .join(" ")}
+      />
+    </svg>
+  );
+}
+function exportRows(s: Snapshot) {
+  const lines = [
+    [
+      "Tanggal IHSG",
+      "Kode",
+      "Tutup",
+      "Teknikal",
+      "Fundamental",
+      "Skor 65-35",
+      "High 20",
+      "Low 20",
+      "RVOL",
+      "ROE %",
+      "YoY %",
+      "Akhir FY",
+      "Catatan",
+    ],
+    ...s.rows.map((r) => [
+      s.base.date,
+      r.code,
+      r.price,
+      r.tech,
+      r.fund,
+      r.total,
+      r.high,
+      r.low,
+      r.ratio.toFixed(2),
+      r.roe.toFixed(2),
+      r.growth?.toFixed(2) ?? "",
+      r.year,
+      "",
+    ]),
+    ...s.miss.map((x) => [
+      s.base.date,
+      x.slice(0, 4),
+      ...Array(10).fill(""),
+      x.slice(7),
+    ]),
+  ];
+  const url = URL.createObjectURL(
+    new Blob(["\ufeff" + lines.map((row) => row.join(",")).join("\r\n")], {
+      type: "text/csv",
+    }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "SahamLens-" + s.base.date + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const storageKey = "lens-report-v08";
+function load(): Snapshot | null {
+  try {
+    return JSON.parse(localStorage.getItem(storageKey) || "null");
+  } catch {
+    return null;
+  }
+}
+export default function Daily({
+  activeList,
+  symbols,
+  favorites,
+  toggle,
+  open,
+}: Props) {
+  const [archive, saveArchive] = useState<Snapshot[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey + "-history") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [data, set] = useState<Snapshot | null>(load),
+    [busy, progress] = useState(""),
+    [error, msg] = useState(""),
+    [focus, pick] = useState(""),
+    [scope, select] = useState(
+      activeList.length ? "30 teraktif" : "Saham dimuat",
+    ),
+    [order, sort] = useState("Gabungan"),
+    [query, type] = useState("");
+  const ctl = useRef<AbortController | null>(null);
+  useEffect(() => () => ctl.current?.abort(), []);
+  async function run() {
+    let keys = scope === "Watchlist" ? favorites : symbols;
+    if (!keys.length) {
+      msg("Daftar kosong. Tambahkan saham ke watchlist terlebih dahulu.");
+      return;
+    }
+    const control = new AbortController();
+    ctl.current = control;
+    const signal = control.signal;
+    const get = async (code: string) => {
+      const res = await fetch("/api/research/" + code, { signal });
+      if (res.status === 429)
+        throw Error("Batas Yahoo tercapai. Tunggu sebelum mencoba lagi.");
+      if (!res.ok) throw Error("Data tidak tersedia");
+      return res.json();
+    };
+    progress("Memeriksa IHSG");
+    msg("");
+    try {
+      const base = reference(
+        (await get("IHSG")).daily,
+        Date.now() / 1000 + 25200,
+      );
+      if (scope === "30 teraktif") {
+        keys = activeList
+          .filter((x) => x.date === base.date)
+          .slice(0, 30)
+          .map((x) => x.code);
+        if (!keys.length)
+          throw Error(
+            "Tanggal Scanner berbeda dari sesi IHSG terakhir yang selesai. Pilih Saham dimuat untuk memakai harga harian.",
+          );
+      }
+      const boards: Record<string, { board: string }> = await fetch(
+        "/api/universe",
+        { signal },
+      )
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({}));
+      const rows: Rating[] = [],
+        miss: string[] = [];
+      for (let i = 0; i < keys.length; i += 3) {
+        const chunk = keys.slice(i, i + 3);
+        progress(
+          "Menilai " + Math.min(keys.length, i + 3) + " / " + keys.length,
+        );
+        await Promise.all(
+          chunk.map(async (k) => {
+            try {
+              const board = boards[k]?.board;
+              if (board === "Pemantauan Khusus")
+                throw Error("Papan pemantauan khusus");
+              const payload = await get(k);
+              rows.push(score({ ...payload, board }, base));
+            } catch (e) {
+              if (signal.aborted || String(e).includes("Batas Yahoo")) throw e;
+              miss.push(
+                k +
+                  " · " +
+                  (e instanceof Error ? e.message : "Data tidak tersedia"),
+              );
+            }
+          }),
+        );
+      }
+      if (signal.aborted) return;
+      const out = {
+        rows: rank(rows),
+        miss: miss.sort(),
+        size: keys.length,
+        base,
+        scope,
+        at: new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
+      };
+      set(out);
+      pick("");
+      type("");
+      sort("Gabungan");
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(out));
+        const latest = [
+          out,
+          ...archive.filter(
+            (x) => x.base.date !== out.base.date || x.scope !== out.scope,
+          ),
+        ].slice(0, 5);
+        saveArchive(latest);
+        localStorage.setItem(storageKey + "-history", JSON.stringify(latest));
+      } catch {
+        msg("Laporan tersedia untuk sesi ini. Penyimpanan browser penuh.");
+      }
+    } catch (e) {
+      msg(signal.aborted ? "Penyusunan dibatalkan." : String(e));
+    } finally {
+      progress("");
+    }
+  }
+  const rows = (data?.rows || [])
+    .filter((r) => r.code.includes(query.toUpperCase()))
+    .sort((a, b) =>
+      order === "Teknikal"
+        ? b.tech - a.tech
+        : order === "Fundamental"
+          ? b.fund - a.fund
+          : 0,
+    );
+  const r = rows.find((x) => x.code === focus) || rows[0];
+  return (
+    <div className="research">
+      <div className="headline">
+        <h1>Riset Harian</h1>
+        <div className="tools">
+          <select
+            aria-label="Cakupan riset"
+            disabled={!!busy}
+            value={scope}
+            onChange={(e) => select(e.target.value)}
+          >
+            {activeList.length > 0 && <option>30 teraktif</option>}
+            <option>Saham dimuat</option>
+            <option>Watchlist</option>
+          </select>
+          {busy ? (
+            <button onClick={() => ctl.current?.abort()}>{busy} · Batal</button>
+          ) : (
+            <button
+              className="active"
+              disabled={!symbols.length && scope !== "Watchlist"}
+              onClick={run}
+            >
+              <RefreshCw size={16} /> Susun laporan (
+              {scope === "Watchlist"
+                ? favorites.length
+                : scope === "30 teraktif"
+                  ? Math.min(activeList.length, 30)
+                  : symbols.length}
+              )
+            </button>
+          )}
+          {data && (
+            <>
+              <button onClick={() => exportRows(data)}>
+                <Download size={16} /> CSV
+              </button>
+              <button onClick={() => window.print()}>
+                <Printer size={16} /> Cetak
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {!data ? (
+        <section>
+          <h2>Persiapan sesi berikutnya</h2>
+          <p>
+            Susun laporan dari saham yang dimuat atau watchlist. Untuk cakupan
+            lebih luas, jalankan pemindaian di Scanner terlebih dahulu.
+          </p>
+        </section>
+      ) : (
+        <>
+          {archive.length > 1 && (
+            <select
+              aria-label="Arsip laporan"
+              value={data.at}
+              onChange={(e) => {
+                set(archive.find((x) => x.at === e.target.value) || null);
+                pick("");
+                type("");
+                sort("Gabungan");
+              }}
+            >
+              {archive.map((x) => (
+                <option key={x.at} value={x.at}>
+                  {x.base.date} · {x.scope} ({x.size})
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="asof">
+            {data.scope === "30 teraktif" &&
+              "Seleksi berdasarkan estimasi nilai transaksi intraday Scanner · "}
+            Sesi acuan <b>{data.base.date}</b> · {data.scope} · Disusun{" "}
+            {data.at} WIB · Laporan tersimpan tidak diperbarui otomatis.
+          </div>
+          <div className="stats">
+            <section>
+              IHSG · penutupan<h1>{fmt(data.base.index)}</h1>
+              <span className={data.base.change >= 0 ? "up" : "down"}>
+                {pct(data.base.change)}
+              </span>{" "}
+              sehari
+            </section>
+            <section>
+              Cakupan laporan
+              <h1>
+                {data.rows.length} / {data.size}
+              </h1>
+              {data.miss.length} tidak diperingkat
+            </section>
+            <section>
+              Unggul dari IHSG
+              <h1>{data.rows.filter((x) => x.vs > 0).length} saham</h1>IHSG{" "}
+              {pct(data.base.five)} · 5 sesi
+            </section>
+            <section>
+              Fokus sesi berikutnya
+              <h1>
+                {data.rows
+                  .slice(0, 3)
+                  .map((x) => x.code)
+                  .join(" · ") || "—"}
+              </h1>
+              Urutan skor gabungan
+            </section>
+          </div>
+          <div className="grid ranked">
+            <section>
+              <h2>Peringkat pantauan</h2>
+              <div className="tools">
+                <input
+                  placeholder="Cari kode"
+                  value={query}
+                  onChange={(e) => type(e.target.value)}
+                />
+                {["Gabungan", "Teknikal", "Fundamental"].map((x) => (
+                  <button
+                    key={x}
+                    className={order === x ? "active" : ""}
+                    onClick={() => {
+                      sort(x);
+                      pick("");
+                    }}
+                  >
+                    {x}
+                  </button>
+                ))}
+              </div>
+              <div className="ranklist">
+                <table>
+                  <thead>
+                    <tr>
+                      {[
+                        "#",
+                        "Kode",
+                        "Tutup",
+                        "1 hari",
+                        "21 sesi",
+                        "Teknikal",
+                        "Fund.",
+                        "Skor",
+                      ].map((x) => (
+                        <th key={x}>{x}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((x, i) => (
+                      <tr
+                        key={x.code}
+                        className={r === x ? "active" : ""}
+                        onClick={() => pick(x.code)}
+                      >
+                        <td>{i + 1}</td>
+                        <td>
+                          <button
+                            className="star"
+                            aria-label={"Favorit " + x.code}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggle(x.code);
+                            }}
+                          >
+                            <Star
+                              size={15}
+                              fill={
+                                favorites.includes(x.code) ? "#ffd255" : "none"
+                              }
+                            />
+                          </button>
+                          <b>{x.code}</b>
+                        </td>
+                        <td>{fmt(x.price)}</td>
+                        <td>
+                          <span className={x.delta >= 0 ? "gain" : "loss"}>
+                            {pct(x.delta)}
+                          </span>
+                        </td>
+                        <td>{chart(x)}</td>
+                        <td>{x.tech}</td>
+                        <td>{x.fund}</td>
+                        <td>
+                          <b>{fmt(x.total)}</b>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!rows.length && <p>Tidak ada saham yang cocok.</p>}
+              {!!data.miss.length && (
+                <details className="archive">
+                  <summary>{data.miss.length} saham tanpa peringkat</summary>
+                  {data.miss.map((x) => (
+                    <p key={x}>{x}</p>
+                  ))}
+                </details>
+              )}
+            </section>
+            {r && (
+              <section className="breakdown">
+                <h1>
+                  <b>{r.code}</b>　{fmt(r.total)} <small>/ 100</small>
+                </h1>
+                {[r.technical, r.fundamental].map((items, i) => (
+                  <div key={i}>
+                    <h2>
+                      {i ? "Fundamental · " + r.year : "Teknikal · harian"}
+                      <b>{i ? r.fund : r.tech}</b>
+                    </h2>
+                    <progress max={100} value={i ? r.fund : r.tech} />
+                    {items.map(([label, value, n, max]) => (
+                      <div className="factor" key={label}>
+                        <span>{label}</span>
+                        <span>{value}</span>
+                        <b>
+                          {n}/{max}
+                        </b>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+                <div className="reason">
+                  <b>Rencana observasi</b>
+                  <p>
+                    Rentang 20 sesi sebelumnya　{fmt(r.low)} – {fmt(r.high)}
+                  </p>
+                  {r.price > r.high
+                    ? "Harga sudah melewati batas atas. Cek apakah level tersebut bertahan."
+                    : r.price < r.low
+                      ? "Harga di bawah rentang. Periksa apakah kembali di atas batas bawah."
+                      : "Amati reaksi di batas atas dan bawah saat sesi berikutnya."}{" "}
+                  Konfirmasi harga terbaru di Stockbit.
+                </div>
+                {symbols.includes(r.code) ? (
+                  <div className="tools">
+                    {["Teknikal", "Fundamental", "Workspace"].map((x, i) => (
+                      <button
+                        key={x}
+                        onClick={() => open([7, 8, 3][i], r.code)}
+                      >
+                        {x}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <a
+                    href={"https://stockbit.com/symbol/" + r.code.toLowerCase()}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Lihat di Stockbit ↗
+                  </a>
+                )}
+              </section>
+            )}
+          </div>
+        </>
+      )}
+      <details className="archive">
+        <summary>Metode · 65% teknikal + 35% fundamental</summary>
+        <p>
+          Skor adalah prioritas riset, bukan probabilitas untung. Teknikal
+          memakai EMA, penutupan, selisih return 5 sesi dalam poin persentase,
+          volume relatif 20 sesi dan RSI. Setiap syarat mendapat poin penuh atau
+          nol.
+        </p>
+        <p>
+          Laba positif 30 poin. ROE atas ekuitas rata-rata ≥15% mendapat 40, ≥8%
+          mendapat 25, positif mendapat 10. Pertumbuhan laba ≥10% mendapat 30,
+          positif mendapat 15. Basis laba negatif atau nol mendapat 0 poin
+          pertumbuhan. M = miliar mata uang laporan.
+        </p>
+        <p>
+          Data harian dan tahunan Yahoo Finance. Papan pemantauan khusus
+          dikecualikan bila teridentifikasi. Tahun laporan dapat berbeda.
+          Periksa periode dan karakter sektor. Peringkat belum diuji historis,
+          tidak memperhitungkan berita, biaya, atau kalender libur.
+        </p>
+      </details>
+    </div>
+  );
+}
