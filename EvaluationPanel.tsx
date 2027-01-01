@@ -1,3 +1,4 @@
+import LimitPanel from "./LimitPanel";
 import ValidationPanel from "./ValidationPanel";
 import { useEffect, useState } from "react";
 import type { archive } from "./archive";
@@ -9,6 +10,8 @@ const fmt = (v: number) =>
   v.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 export function Evaluation() {
   const [walk,setWalk]=useState(true);
+  const [limit,lab]=useState(true)
+  const [options,configure]=useState({capital:10000000,risk:.5})
   const [report, set] = useState<Data | null>(null),
     [message, note] = useState("Memproses arsip SQLite…"),
     [revision, reload] = useState(0);
@@ -28,9 +31,9 @@ export function Evaluation() {
       note("Perhitungan gagal. Periksa arsip Scanner.");
       w.terminate();
     };
-    w.postMessage(null);
+    w.postMessage(options);
     return () => w.terminate();
-  }, [revision]);
+  }, [revision,options]);
   function refresh() {
     set(null);
     note("Memproses arsip SQLite…");
@@ -82,9 +85,10 @@ export function Evaluation() {
       <div className="headline">
         <h1>Evaluasi strategi</h1>
         <div className="tools">
-          <button className={walk?"active":""} onClick={()=>setWalk(true)}>Walk-forward</button>
-          <button className={!walk?"active":""} onClick={()=>setWalk(false)}>Aturan v0.15</button>
-          {!walk&&<><select
+          <button className={limit?"active":""} onClick={()=>lab(true)}>Limit & Risiko</button>
+          <button className={!limit&&walk?"active":""} onClick={()=>{lab(false);setWalk(true)}}>Walk-forward</button>
+          <button className={!limit&&!walk?"active":""} onClick={()=>{lab(false);setWalk(false)}}>Aturan v0.15</button>
+          {!limit&&!walk&&<><select
             aria-label="Periode evaluasi"
             value={period}
             onChange={(e) => choose(e.target.value as Phase)}
@@ -102,7 +106,7 @@ export function Evaluation() {
         {report.count}/{report.master} saham · {report.research.audited} seri
         diperiksa terhadap Yahoo
       </div>
-      {walk?<ValidationPanel data={report.validation}/>:<>
+      {limit?<LimitPanel data={report.limit} apply={o=>{configure(o);refresh()}}/>:walk?<ValidationPanel data={report.validation}/>:<>
       {best ? (
         <div className="stats">
           <section>

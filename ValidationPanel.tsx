@@ -7,7 +7,7 @@ function result(x: number | null) {
     <span className={x === null ? "" : x > 0 ? "up" : "down"}>{pc(x)}</span>
   );
 }
-function download(rows: object[], name: string) {
+export function download(rows: object[], name: string) {
   if (!rows.length) return;
   const keys = Object.keys(rows[0]);
   const text = [

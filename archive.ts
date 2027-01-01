@@ -1,3 +1,4 @@
+import {limitLab} from './limit.ts';
 import {validate} from './validation.ts';
 import {compare,shortlist} from './evaluation.ts';
 import {summarize,type Actions,type Groups} from './research.ts';
@@ -13,7 +14,7 @@ function decode(rows:Rows){
     return {time,open,high,low,close,volume};
   });
 }
-export function archive({index,series,boards,master,actions={}}:{actions?:Actions;index:Rows;series:Record<string,Rows>;boards:Record<string,string>;master:number}){
+export function archive({index,series,boards,master,actions={}}:{actions?:Actions;index:Rows;series:Record<string,Rows>;boards:Record<string,string>;master:number},options?:{capital:number;risk:number}){
   const ihsg=decode(index), dates=new Map(ihsg.map((b,i)=>[day(b.time),i]));
   let complete=0, bars=0, excluded=0;
   const inputs=Object.entries(series).map(([code,rows])=>{
@@ -36,5 +37,5 @@ export function archive({index,series,boards,master,actions={}}:{actions?:Action
     return {...p,end:day(ihsg[i+5].time),equity,benchmark};
   });
   const regimes=[...new Set(curve.map(p=>p.regime))].map(name=>({name,...metrics(curve.filter(p=>p.regime===name).map(p=>p.adaptive))}));
-  return {validation:validate(groups),evaluation:compare(original),next:shortlist(ihsg,inputs),research:summarize(original,actions),stats,forward,curve,regimes,master,count:inputs.length,complete,excluded,bars,sessions:index.length,first:day(ihsg[0].time),last};
+  return {limit:limitLab(groups,ihsg,inputs,options?.capital,options?.risk),validation:validate(groups),evaluation:compare(original),next:shortlist(ihsg,inputs),research:summarize(original,actions),stats,forward,curve,regimes,master,count:inputs.length,complete,excluded,bars,sessions:index.length,first:day(ihsg[0].time),last};
 }

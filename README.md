@@ -1,4 +1,23 @@
-# SahamLens 0.16
+# SahamLens 0.17
+
+## Evaluasi → Limit & Risiko
+
+Modal awal simulasi Rp10 juta, risiko 0,5% per posisi dan batas alokasi 20% per saham. Ubah modal dan risiko lalu pilih **Uji ulang**. Ekspor CSV tersedia untuk tabel strategi tetap dan putaran adaptif. Semua order disimulasikan secara lokal. Tidak terhubung ke akun sekuritas.
+
+- Lima saham per grup, limit H+1 pada penutupan terakhir dikurangi 0,25 / 0,5 / 1 ATR. Order berlaku satu sesi. Low harus lebih rendah dari limit. Jika pembukaan di bawah limit, harga simulasi mengikuti pembukaan. Sisa dana tetap kas.
+- Ukuran order dalam lot 100 saham, dibulatkan ke bawah menurut batas alokasi dan risiko terhadap stop awal. Fee beli 0,15% dan jual 0,25%. Slippage 0,10% per sisi dibebankan sebagai biaya tambahan. Stop awal berjarak 1 / 1,5 / 2 ATR dari harga terisi. Setelah tutup, stop hanya dapat naik mengikuti penutupan dikurangi kelipatan ATR terbaru. Stop baru aktif sesi berikutnya. Gap dapat memperbesar kerugian. Exit maksimum H+5.
+- Return majemuk memakai perubahan saldo. Kolom CSV dd mengukur drawdown dari penilaian harian saat tutup, drawdown mengukur antargrup. PF dan win dihitung per grup, wins dan fills menghitung posisi. Grup berisi data hilang tidak dipakai. Antrean, likuiditas saat eksekusi, dividen, meterai dan risiko intraday tidak tercermin sepenuhnya.
+- Pemilih adaptif memakai 24 periode latihan dan 4 periode uji. Syarat latihan minimal 8 grup, tanpa data hilang, positif, DD harian maksimum 15%. Skor memakai return dibagi (5 + besar DD). Kandidat hijau pada tabel tetap dipilih secara retrospektif dan tidak mengubah sinyal otomatis.
+
+Arsip 915 saham sampai 30 Desember 2026. Pada pengujian 13 Agustus 2025 hingga 22 Desember 2026, 132 dari 144 kombinasi memiliki transaksi. Empat lolos uji sensitivitas. Dasar + filter, limit 0,5 ATR dan stop 1 ATR menghasilkan +4,60%, DD −5,30%, PF 1,54. Hasil 2026 +0,88% dan tanpa grup terbaik +1,71%. Walk-forward adaptif −5,17%, DD −5,63%. Hasil eksploratif ini belum terkonfirmasi pada data baru.
+
+## Chart dan sumber data
+
+Chart intraday menggunakan bar satu menit tersedia, termasuk opsi 5, 15, 30 menit dan satu jam. Harian, mingguan (Senin) dan bulanan memakai arsip SQLite Yahoo pada dashboard, scanner dan workspace. Periode berjalan dapat belum lengkap. Grafik khusus harian di Teknikal memakai data riset enam bulan. EMA 9/21, RSI 14 dan level tutup dikurangi 2 ATR menggunakan rumus engine dan rating pada timeframe yang dipilih. Garis Stop ATR merupakan referensi per candle. Trailing stop simulasi mengikuti aturan posisi di atas.
+
+Tidak ada generator harga pengganti di aplikasi. Harga harian tanpa intraday hanya menjadi referensi. Data kosong atau invalid tidak diisi menjadi candle. Impor manual CSV tetap bergantung pada sumber pemilik berkas. Angka modal, risiko dan hasil simulasi bersifat hipotetis. Data buatan khusus tes tidak dikirim ke tampilan pasar.
+
+## SahamLens 0.16
 
 Buka **Evaluasi → Walk-forward** di server lokal. Pilih **Putaran uji** untuk mengekspor catatan per periode atau **Strategi tetap** untuk mengunduh semua pembanding. Pemilih periode di tab Aturan v0.15 hanya berlaku untuk evaluasi lama. Pilihan **Area** dan **Candlestick** di atas grafik harga disimpan di browser.
 

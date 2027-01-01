@@ -1,3 +1,6 @@
+import {aggregate,frames,validSeries,cleanMarket} from "./frames"
+import {riskLevels} from "./rating"
+import {floorTick,sizeOrder} from "./limit"
 import Daily from "./Daily";
 import ArchivePanel from "./ArchivePanel";
 import HistoryPanel from "./HistoryPanel";
@@ -70,19 +73,33 @@ const names = [
 import { phaseAt, sessionState, analyze, triggers, trend } from "./engine";
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 function Plot({
-  data,
+  data:source,code,
   area:defaultArea = false,
-  step = 1,
+  step:initial = 1,
   vwap = false,
 }: {
-  data: Bar[];
+  data: Bar[];code?:string;
   area?: boolean;
   step?: number;
   vwap?: boolean;
 }) {
+  const [step,interval]=state(initial)
+  const [archive,load]=state<{code:string;bars:Bar[]}|null>(null)
+  const [lines,change]=state<string[]>(["EMA 9","EMA 21",...(vwap?["VWAP"]:[])])
+  const historical=step>=1440&&!!code
+  useEffect(()=>{
+   if(!historical||!code)return
+   const ctl=new AbortController()
+   load(null)
+   fetch("/api/history/"+encodeURIComponent(code),{signal:ctl.signal}).then(r=>r.ok?r.json():[]).then(bars=>{if(!ctl.signal.aborted)load({code,bars:validSeries(bars)?bars as Bar[]:[]})}).catch(()=>{if(!ctl.signal.aborted)load({code,bars:[]})})
+   return ()=>ctl.abort()
+  },[historical,code])
+  const data=historical?(archive?.code===code?archive!.bars:[]):source
+  const showVW=step<1440&&lines.includes("VWAP")
   const [area,setArea]=state(()=>{const saved=localStorage.getItem("chart16");return saved===null?defaultArea:saved==="area"});
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if(!data.length)return
     const chart = createChart(ref.current!, {
       autoSize: true,
       layout: { background: { color: "#111923" }, textColor: "#a8bacd" },
@@ -93,18 +110,7 @@ function Plot({
       timeScale: { timeVisible: step < 1440, secondsVisible: false },
       localization: { locale: "id-ID" },
     });
-    const bars: Bar[] = [];
-    for (const x of data) {
-      const t = (Math.floor(x.time / (60 * step)) * 60 * step) as UTCTimestamp,
-        a = bars.at(-1);
-      if (!a || a.time !== t) bars.push({ ...x, time: t });
-      else {
-        a.high = Math.max(a.high, x.high);
-        a.low = Math.min(a.low, x.low);
-        a.close = x.close;
-        a.volume += x.volume;
-      }
-    }
+    const bars=aggregate(data,step)
     if (area)
       chart
         .addSeries(AreaSeries, {
@@ -126,7 +132,7 @@ function Plot({
         })
         .setData(bars);
     }
-    if(!area||vwap){
+    if(!area||showVW){
       chart
         .priceScale("right")
         .applyOptions({ scaleMargins: { top: 0.07, bottom: 0.24 } });
@@ -143,7 +149,7 @@ function Plot({
           color: (x.close >= x.open ? green : red) + "99",
         })),
       );
-      if (vwap) {
+      if (showVW) {
         let sum = 0,
           n = 0;
         const line = new Map<UTCTimestamp, number>();
@@ -165,12 +171,35 @@ function Plot({
           .setData(Array.from(line, ([time, value]) => ({ time, value })));
       }
     }
+    const values=bars.map((b,i)=>{
+      const seq=bars.slice(0,i+1)
+      const {fast,slow,rsi}=trend(seq)
+      return {time:b.time,"EMA 9":fast,"EMA 21":slow,"RSI 14":i>=14?rsi:null,"Stop ATR":riskLevels(seq)?.stop??null}
+    })
+    for(const [name,color] of [["EMA 9","#54caff"],["EMA 21","#c593ff"],["Stop ATR","#ff737a"],["RSI 14","#63dfbc"]] as const){
+      if(!lines.includes(name))continue
+      const points=values.flatMap(v=>v[name]===null?[]:[{time:v.time,value:v[name]}])
+      if(!points.length)continue
+      const line=chart.addSeries(LineSeries,{color,lineWidth:1,priceLineVisible:false,lastValueVisible:false,title:name},name==="RSI 14"?1:0)
+      line.setData(points)
+      if(name==="RSI 14"){
+        chart.panes()[1].setHeight(85)
+        for(const price of [30,70])line.createPriceLine({price,color:"#627489",lineWidth:1,lineStyle:2,axisLabelVisible:true})
+      }
+    }
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [data, area, step, vwap]);
-  return <><div className="switch16" role="group" aria-label="Jenis grafik">
+  }, [data, area, step, lines,showVW]);
+  return <><div className="switch16 frame17" role="group" aria-label="Timeframe">
+    {frames.filter(([n])=>code||n>=1440).map(([n,label])=><button key={n} aria-pressed={step===n} onClick={()=>interval(n)}>{label}</button>)}
+  </div><div className="switch16 frame17" role="group" aria-label="Jenis grafik">
+    {["EMA 9","EMA 21","RSI 14","Stop ATR",...(step<1440?["VWAP"]:[])].map((name,i)=><button key={name} style={lines.includes(name)?{color:["#54caff","#c593ff","#63dfbc","#ff737a","#ffc735"][i]}:{}} aria-pressed={lines.includes(name)} onClick={()=>change(lines.includes(name)?lines.filter(x=>x!==name):[...lines,name])}>{name}</button>)}
     {["Area","Candlestick"].map((label,i)=><button key={label} aria-pressed={area===(i===0)} onClick={()=>{setArea(i===0);localStorage.setItem("chart16",i===0?"area":"candle")}}>{label}</button>)}
-  </div><div className="plot" ref={ref} /></>;
+  </div>
+  {historical&&<small>{archive?.code!==code?"Memuat arsip…":data.length?"SQLite · "+dayOf(data.at(-1)!.time)+" · periode terakhir bisa parsial":"Riwayat kosong. Sinkronkan arsip di Scanner."}</small>}
+  {data.length>0&&aggregate(data,step).length<15&&(lines.includes("RSI 14")||lines.includes("Stop ATR"))&&<small>RSI dan stop ATR perlu 15 candle.</small>}
+  {lines.includes("Stop ATR")&&<small>Tutup − 2 × ATR(14) · level indikatif per candle</small>}
+  <div className="plot" hidden={!data.length} ref={ref} /></>;
 }
 function Spark({ bars }: { bars: Bar[] }) {
   const a = bars.slice(-85).map((x) => x.close),
@@ -210,23 +239,17 @@ function store(k: string, v: string[]) {
 }
 function Planner({
   code,
-  p,
+  p, daily,
   save,
 }: {
   code: string;
-  p: number;
+  p: number;daily:Bar[];
   save: (s: string) => void;
 }) {
-  const tick =
-    p >= 5000 ? 25 : p >= 2000 ? 10 : p >= 500 ? 5 : p >= 200 ? 2 : 1;
-  const [inputs, set] = state([
-    String(p),
-    String(p - 4 * tick),
-    String(p + 8 * tick),
-    "",
-    "",
-    "",
-  ]);
+  const atr=riskLevels(daily)?.atr
+  const limit=atr?floorTick(daily.at(-1)!.close-.5*atr):0
+  const stop=atr?floorTick(limit-atr):0
+  const [inputs,set]=state([String(p),"","","","",""])
   const [a, b, t, m, r, c] = inputs.map(Number),
     lots = Math.floor(Math.min(m / (a + c), r / (a - b + c)) / 100);
   const valid =
@@ -239,6 +262,11 @@ function Planner({
   return (
     <section>
       <h2>Rencana Transaksi</h2>
+      {stop>0&&<details><summary>Simulasi limit · ATR harian</summary>
+      <p>{dayOf(daily.at(-1)!.time)} · ATR 14 {fmt(atr!)} · Limit {fmt(limit)} · Stop awal {fmt(stop)}</p>
+      <p>Limit −0,5 ATR dari tutup. Stop 1 ATR. Maksimum 20% modal dan risiko 0,5% termasuk biaya simulasi.</p>
+      <b>{m>0?sizeOrder(m,.5,limit,stop)+" lot":"Isi modal di bawah"}</b></details>}
+      <small>Rencana manual · isi stop dan target sendiri</small>
       {[
         "Harga masuk",
         "Stop",
@@ -322,8 +350,6 @@ function App() {
     [plans, save] = state(() => read("lensPlansReal")),
     [filter, filterBy] = state("Semua"),
     [min, m] = state(0),
-    [step, interval] = state(1),
-    [vw, toggle] = state(true),
     [error, msg] = state("");
 
   const [feed, start] = state(
@@ -350,8 +376,7 @@ function App() {
     [needle, query] = state(""),
     [sort, order] = state("Nilai"),
     [offset, turn] = state(0);
-  const [preview, changePreview] = state(5),
-    [board, chooseBoard] = state("Semua papan");
+  const [board, chooseBoard] = state("Semua papan");
   const [daily, archive] = state<
     Record<string, { time: number; price: number; reason: string }>
   >({});
@@ -415,6 +440,7 @@ function App() {
         const data = await res.json();
         if (!res.ok) throw Error(data.detail);
         if (controller.signal.aborted) return;
+        cleanMarket(data)
         archive(data.daily || {});
         setErrors(data.errors || {});
         if (!Object.keys(data.stocks).length) {
@@ -428,7 +454,7 @@ function App() {
         tickTime(Date.now() / 1000);
         missingSet(Object.keys(data.errors).join(", "));
       } catch (e) {
-        if (!controller.signal.aborted) { setMarket({}); bench([]); connected(false); warn(String(e)); }
+        if (!controller.signal.aborted) { setMarket({}); bench([]); connected(false); archive({}); warn("Koneksi pasar gagal. "+String(e)); }
       }
     }
     poll();
@@ -455,6 +481,7 @@ function App() {
         )
           throw Error("Batas penyedia tercapai. Tunggu sebelum melanjutkan.");
         if (!res.ok && res.status !== 503) throw Error(data.detail);
+        cleanMarket(data)
         archive((old) => ({ ...old, ...data.daily }));
         setErrors((old) => ({ ...old, ...data.errors }));
         seconds((t) => t + (performance.now() - started) / 1000);
@@ -1064,7 +1091,7 @@ function App() {
                             ? stamp(benchmark.at(-1)!) + " WIB"
                             : "Tidak tersedia"}
                         </h2>
-                        {benchmark.length > 0 && <Plot data={benchmark} area />}
+                        {benchmark.length > 0 && <Plot data={benchmark} code="IHSG" area />}
                       </section>
                       <section>
                         <h2>
@@ -1232,19 +1259,7 @@ function App() {
                     {directory[s.code]?.name ||
                       names[codes.indexOf(s.code)]}{" "}
                     {directory[s.code]?.board}　{s.setup}
-                    <div className="tools preview">
-                      {[1, 5, 15].map((n) => (
-                        <button
-                          key={n}
-                          className={n === preview ? "active" : ""}
-                          onClick={() => changePreview(n)}
-                        >
-                          {n}m
-                        </button>
-                      ))}
-                      <span>Grafik · WIB</span>
-                    </div>
-                    <Plot data={s.b} step={preview} />
+                    <Plot data={s.b} code={s.code} step={5} />
                     {s.b.length >= 21 && (
                       <div className="indicator">
                         <span>
@@ -1321,31 +1336,12 @@ function App() {
                     <button onClick={() => open(1)}>Scanner →</button>
                   </section>
                   <section>
-                    <div className="tools">
-                      {[1, 5, 15, 30, 60].map((x) => (
-                        <button
-                          key={x}
-                          className={step === x ? "active" : ""}
-                          onClick={() => interval(x)}
-                        >
-                          {x}m
-                        </button>
-                      ))}
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={vw}
-                          onChange={() => toggle(!vw)}
-                        />{" "}
-                        VWAP
-                      </label>
-                    </div>
-                    <Plot data={s.b} step={step} vwap={vw} />
+                    <Plot data={s.b} code={s.code} vwap />
                   </section>
                   <Planner
                     key={(online ? "market" : "csv") + s.code}
                     code={s.code}
-                    p={s.p}
+                    p={s.p} daily={completed}
                     save={(line) => {
                       const a = [
                         (online
@@ -1416,7 +1412,7 @@ function App() {
                     {online ? "Yahoo" : origin}
                   </h2>
                   <p>{s.reason}</p>
-                  <Plot data={s.b} step={5} vwap />
+                  <Plot data={s.b} code={s.code} step={5} vwap />
                 </section>
               </>
             )}
