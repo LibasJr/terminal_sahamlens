@@ -1,7 +1,7 @@
 import { day, type Input, type Rating } from "./rating.ts";
 
 // Internal grouping of the default universe, not sector index constituents.
-const sectors: Record<string,string> = {
+export const sectors: Record<string,string> = {
   BBCA: "Keuangan", BBRI: "Keuangan", BMRI: "Keuangan", BBNI: "Keuangan",
   TLKM: "Infrastruktur", ASII: "Perindustrian", ANTM: "Barang baku",
   ICBP: "Konsumen primer", INDF: "Konsumen primer", UNVR: "Konsumen primer",

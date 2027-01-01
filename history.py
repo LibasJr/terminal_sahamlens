@@ -1,4 +1,6 @@
 """Daily Yahoo history, independent of the minute archive."""
+import json
+from actions import init_actions
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +21,7 @@ DAY = 86400
 
 def init():
     with connection() as db:
+        init_actions(db)
         db.execute("""CREATE TABLE IF NOT EXISTS daily_yahoo(
           code TEXT, session INTEGER, open REAL, high REAL, low REAL, close REAL,
           volume REAL, PRIMARY KEY(code,session)) WITHOUT ROWID""")
@@ -72,6 +75,8 @@ def sync(codes, now):
                 db.executemany("""INSERT INTO daily_yahoo VALUES(?,?,?,?,?,?,?)
                   ON CONFLICT(code,session) DO UPDATE SET open=excluded.open,high=excluded.high,
                   low=excluded.low,close=excluded.close,volume=excluded.volume""",rows)
+                if rows:
+                    db.execute("UPDATE action_checks SET note='Perlu cek ulang' WHERE code=?", (code,))
                 db.execute('INSERT OR REPLACE INTO daily_checks VALUES(?,?,?)',(code,now,note))
             state['done'] += 1
     state['message'] = 'Batas Yahoo tercapai' if stop.is_set() else 'Selesai'
@@ -128,10 +133,13 @@ def lab_snapshot():
             FROM daily_yahoo WHERE session < ? ORDER BY code,session""", (end,)):
             if code == 'IHSG' or code in master:
                 series.setdefault(code, []).append(bar)
+        actions = {code: json.loads(events) for code, first, last, events in db.execute(
+            "SELECT code, first, last, events FROM action_checks WHERE note='' ")
+            if code in series and series[code][0][0] == first and series[code][-1][0] == last}
     index = series.pop('IHSG', [])
     if len(index) < 26 or not series:
         raise HTTPException(422, 'Riwayat saham atau IHSG belum cukup. Perbarui riwayat.')
-    return JSONResponse(dict(index=index, series=series, master=len(master), boards={k:v.get("board") for k,v in master.items()}),
+    return JSONResponse(dict(index=index, actions=actions, series=series, master=len(master), boards={k:v.get("board") for k,v in master.items()}),
                         headers={'Cache-Control':'no-store'})
 
 

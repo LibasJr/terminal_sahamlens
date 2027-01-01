@@ -1,3 +1,4 @@
+import {summarize,type Actions,type Groups} from './research.ts';
 import {simulate} from './ranking.ts';
 import {day} from './rating.ts';
 import {metrics} from './walk.ts';
@@ -10,7 +11,7 @@ function decode(rows:Rows){
     return {time,open,high,low,close,volume};
   });
 }
-export function archive({index,series,boards,master}:{index:Rows;series:Record<string,Rows>;boards:Record<string,string>;master:number}){
+export function archive({index,series,boards,master,actions={}}:{actions?:Actions;index:Rows;series:Record<string,Rows>;boards:Record<string,string>;master:number}){
   const ihsg=decode(index), dates=new Map(ihsg.map((b,i)=>[day(b.time),i]));
   let complete=0, bars=0, excluded=0;
   const inputs=Object.entries(series).map(([code,rows])=>{
@@ -22,7 +23,8 @@ export function archive({index,series,boards,master}:{index:Rows;series:Record<s
   });
   if(!inputs.length||ihsg.length<26)throw Error('Arsip belum cukup');
   const last=day(ihsg.at(-1)!.time);
-  const {stats,experiment:{forward}}=simulate(ihsg,inputs,last);
+  const groups:Groups=[];
+  const {stats,experiment:{forward}}=simulate(ihsg,inputs,last,{groups,actions});
   let equity=100, benchmark=100;
   const curve=forward.usedPeriods.map(p=>{
     const i=dates.get(p.date)!;
@@ -31,5 +33,5 @@ export function archive({index,series,boards,master}:{index:Rows;series:Record<s
     return {...p,end:day(ihsg[i+5].time),equity,benchmark};
   });
   const regimes=[...new Set(curve.map(p=>p.regime))].map(name=>({name,...metrics(curve.filter(p=>p.regime===name).map(p=>p.adaptive))}));
-  return {stats,forward,curve,regimes,master,count:inputs.length,complete,excluded,bars,sessions:index.length,first:day(ihsg[0].time),last};
+  return {research:summarize(groups,actions),stats,forward,curve,regimes,master,count:inputs.length,complete,excluded,bars,sessions:index.length,first:day(ihsg[0].time),last};
 }

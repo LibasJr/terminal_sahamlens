@@ -1,4 +1,10 @@
-# SahamLens 0.13
+# SahamLens 0.14
+
+Setelah sinkronisasi selesai, jalankan `python3 actions.py` tanpa pembaruan bersamaan. Cek penutupan terhadap Yahoo (toleransi relatif 1e-5), catat rasio split dan nominal dividen; bukan validasi independen BEI, rights issue atau jaminan kelengkapan. Tidak menyesuaikan harga dua kali. Sinkronisasi membatalkan cek seri yang ditulis ulang.
+
+Riset sinyal: tiap 5 sesi IHSG, buka H+1 → tutup H+5. Hanya grup lengkap 5 saham likuid, urutan teknikal semula. Pullback: EMA9 > EMA21, tutup naik dalam 0–1 ATR di atas EMA21. Breakout: tutup melewati high 20 sebelumnya dan volume ≥1,5× rerata sebelumnya. Mean reversion: naik namun ≥1 ATR di bawah EMA21. Filter opsional: bukan bearish dan z=(tutup−EMA21)/ATR ≤1,5. Tidak mengganti saham gagal. Kas mencakup kandidat kurang. Periode lintas batas awal 2026/2027 dilewati. 2026 sudah pernah dilihat; jangan mengoptimasi pada periode baru.
+
+Audit JSON: satu baris per posisi per aturan, bukan order aktual. Status deskriptif, bukan kausal. CMF20 memakai lokasi tutup berbobot volume (rentang nol netral); sectorExcess = rerata selisih return 5 sesi vs IHSG dari rekan likuid di peta internal, bukan indeks resmi. Nilai kosong tidak diisi. Aksi selama H+1..5 ditandai setelah seleksi; sensitivitas tanpa aksi hanya grup terverifikasi, bukan sinyal. Harga bruto tidak termasuk dividen. Data hilang bisa membiaskan hasil.
 
 Scanner → Strategy Lab · SQLite → Uji arsip pasar. Worker menggunakan snapshot Yahoo lokal, tanpa fundamental dan tanpa harga pengganti. Kelengkapan menghitung keberadaan bar di semua sesi IHSG, bukan likuiditas. Master dan papan saat ini bukan daftar point-in-time. Perubahan papan, delisting dan aksi korporasi dapat membiaskan hasil. Kurva adaptif dan IHSG hanya mencakup grup valid yang sama, bukan buy-and-hold.
 

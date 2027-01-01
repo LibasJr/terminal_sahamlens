@@ -1,4 +1,17 @@
 import { test } from "node:test";
+import {phase,period,summarize} from './research.ts';
+test('research cutoff excludes crossing cohorts and empty samples stay null',()=>{
+ assert.equal(phase('2027-01-01'),'Baru');
+ assert.deepEqual(period({date:'2025-12-31'},[],[],Array(5).fill({time:Date.UTC(2026,0,2)/1000}),{}),[]);
+ assert.equal(summarize([],{}).buckets[0].net,null);
+});
+test('missing exit never promotes rank six; bearish filter stays cash',()=>{
+ const bars=Array.from({length:26},(_,i)=>({time:Date.UTC(2026,1,i+1)/1000,open:100,high:101,low:99,close:100,volume:20000000}));
+ const dates=bars.map(b=>new Date(b.time*1000).toISOString().slice(0,10));
+ const pool=Array.from({length:6},(_,j)=>({bars:bars.slice(0,21),vs:0,x:{code:String(j),prices:new Map(bars.slice(0,j?26:25).map((b,i)=>[dates[i],b]))}}));
+ const [raw,filtered]=period({date:dates[20],regime:'Bearish'},pool,dates.slice(1,21),bars.slice(21),{});
+ assert.equal(raw.net,null); assert.equal(raw.missing,true);assert.equal(raw.trades.at(-1).code,'4');assert.equal(filtered.trades.length,0);
+});
 import {archive} from './archive.ts';
 test('archive rejects empty market and invalid candles instead of filling',()=>{
   assert.throws(()=>archive({index:[],series:{},boards:{},master:0}),/belum cukup/);
