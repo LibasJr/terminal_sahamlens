@@ -981,3 +981,4 @@ nav button:last-child {
 .session19{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:12px;margin:16px 0}
 .session19 div{color:#a3bbd2;border-left:2px solid #235574;padding:4px 12px;font-size:14px}
 .session19 b{display:block;font-size:18px;color:#edf6ff;font-variant-numeric:tabular-nums;margin-top:6px}
+.quote19 a{display:block;color:#4acaff;margin-top:12px;font-size:14px}.quote19 small{background:none;border:none;padding:0;line-height:1.5;color:#a3bbd2}

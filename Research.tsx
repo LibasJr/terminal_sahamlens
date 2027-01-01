@@ -185,8 +185,8 @@ export function Fundamentals({
     </>
   );
 }
-export function DailyBrief({ bars }: { bars: Candle[] }) {
-  if (bars.length < 21) return <p>Belum ada 21 candle harian.</p>;
+export function DailyBrief({ bars,frame }: { bars: Candle[];frame?:string }) {
+  if (bars.length < 21) return <section><h2>Tren · {frame}</h2><p>Butuh 21 candle untuk menghitung semua indikator. Tersedia {bars.length} candle.</p></section>;
   const t = trend(bars),
     last = bars.at(-1)!,
     prev = bars.slice(-21, -1);
@@ -195,7 +195,7 @@ export function DailyBrief({ bars }: { bars: Candle[] }) {
     avg = prev.reduce((n, x) => n + x.volume, 0) / 20;
   return (
     <section>
-      <h2>Tren harian · {dayOf(last.time)}</h2>
+      <h2>Tren · {frame}</h2>
       <p>
         Penutupan {f(last.close)}{" "}
         {last.close > hi
@@ -203,15 +203,15 @@ export function DailyBrief({ bars }: { bars: Candle[] }) {
           : last.close < lo
             ? "di bawah"
             : "di dalam"}{" "}
-        rentang 20 sesi sebelumnya.
+        rentang 20 candle sebelumnya.
       </p>
       {Object.entries({
-        "High 20 sesi": f(hi),
-        "Low 20 sesi": f(lo),
+        "Tertinggi 20 candle": f(hi),
+        "Terendah 20 candle": f(lo),
         "EMA 9": f(t.fast),
         "EMA 21": f(t.slow),
         "RSI 14": f(t.rsi),
-        "Volume / rata-rata 20 sesi": avg ? f(last.volume / avg) + "×" : "—",
+        "Volume / rata-rata 20 candle": avg ? f(last.volume / avg) + "×" : "—",
       }).map(([k, v]) => (
         <p className="metric" key={k}>
           {k}

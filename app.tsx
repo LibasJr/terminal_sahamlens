@@ -74,17 +74,18 @@ const names = [
 import { phaseAt, sessionState, analyze, triggers, trend } from "./engine";
 const clock = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 function Plot({
-  data:source,code,levels,dailyBars,
+  data:source,code,levels,dailyBars,onFrame,
   area:defaultArea = false,
   step:initial = 1,
   vwap = false,
 }: {
-  data: Bar[];code?:string;levels?:Levels;dailyBars?:Bar[];
+  data: Bar[];code?:string;levels?:Levels;dailyBars?:Bar[];onFrame?:(n:number)=>void;
   area?: boolean;
   step?: number;
   vwap?: boolean;
 }) {
-  const [step,interval]=state(initial)
+  const [localFrame,interval]=state(initial)
+  const step=onFrame?initial:localFrame
   const [archive,load]=state<{code:string;bars:Bar[]}|null>(null)
   const [lines,change]=state<string[]>(["EMA 9","EMA 21","S/R",...(vwap?["VWAP"]:[])])
   const historical=step>=1440&&!!code&&!dailyBars
@@ -206,7 +207,7 @@ function Plot({
     return () => chart.remove();
   }, [data, area, step, lines,showVW,levels?.entry,levels?.sl,levels?.tp]);
   return <><div className="switch16 frame17" role="group" aria-label="Timeframe">
-    {frames.filter(([n])=>(code&&initial<1440)||dailyBars||n>=1440).map(([n,label])=><button key={n} aria-pressed={step===n} onClick={()=>interval(n)}>{label}</button>)}
+    {frames.filter(([n])=>(code&&initial<1440)||dailyBars||n>=1440).map(([n,label])=><button key={n} aria-pressed={step===n} onClick={()=>onFrame?onFrame(n):interval(n)}>{label}</button>)}
   </div><div className="switch16 frame17" role="group" aria-label="Jenis grafik">
     {["EMA 9","EMA 21","RSI 14","Stop ATR",...(step<1440?["VWAP"]:[]),"S/R"].map((name,i)=><button key={name} style={lines.includes(name)?{color:["#54caff","#c593ff","#63dfbc","#ff737a","#ffc735"][i]}:{}} aria-pressed={lines.includes(name)} onClick={()=>change(lines.includes(name)?lines.filter(x=>x!==name):[...lines,name])}>{name}</button>)}
     {["Area","Candlestick"].map((label,i)=><button key={label} aria-pressed={area===(i===0)} onClick={()=>{setArea(i===0);localStorage.setItem("chart16",i===0?"area":"candle")}}>{label}</button>)}
@@ -336,6 +337,7 @@ function App() {
   const [guides,markers]=state<Levels&{code:string}>({code:""})
   const [history, records] = state<Market | null>(null),
     [origin, source] = state("CSV");
+  const [timeframe,setTimeframe]=state(1440)
   const [report, setReport] = state<Report | null>(null),
     [problem, setProblem] = state(""),
     [revision, reload] = state(0);
@@ -759,13 +761,17 @@ function App() {
   useEffect(() => {
     if (!s || ![3, 7, 8].includes(page) || local || (!online && feed)) return;
     const ctl = new AbortController();
-    setProblem("");
-    fetch("/api/research/" + s.code, { signal: ctl.signal })
+    setProblem("");setReport(null);
+    fetch("/api/research/" + s.code, { signal: ctl.signal, cache:"no-store" })
       .then((r) => {
         if (!r.ok) throw Error();
         return r.json();
       })
-      .then(setReport)
+      .then((r:Report)=>{
+        if(ctl.signal.aborted)return
+        if(r.code!==s.code)throw Error()
+        setReport({...r,daily:validSeries(r.daily)?r.daily:[]})
+      })
       .catch(() => {
         if (!ctl.signal.aborted) setProblem("Data riset belum tersedia.");
       });
@@ -779,6 +785,12 @@ function App() {
         sessionState(s.z.time, wib) === "Akhir hari" &&
         online),
   ) as Bar[];
+  const intraday=timeframe<1440
+  const sourceBars=intraday?(online?s?.b??[]:[]):completed
+  const candles=page===7?aggregate(sourceBars,timeframe):[]
+  const candle=candles.at(-1)
+  const lastSource=sourceBars.at(-1)
+  const frameLabel=frames.find(([n])=>n===timeframe)?.[1]
   const switcher = s && (
     <div className="tools">
       <select
@@ -994,9 +1006,9 @@ function App() {
             {online && (
               <>
                 {" · "}
-                {s.code} • {stamp(s.z)} WIB{" "}
+                {s.code} • {page===7&&!intraday?(lastSource?"Harian sampai "+dayOf(lastSource.time):"Belum ada data harian"):stamp(s.z)+" WIB"}{" "}
                 <em>
-                  {sessionState(s.z.time, wib)}
+                  {page===7&&!intraday?"":sessionState(s.z.time, wib)}
                   {!benchmark.length ||
                   dayOf(benchmark.at(-1)!.time) !== dayOf(s.z.time)
                     ? " · Cek tanggal IHSG"
@@ -1400,7 +1412,7 @@ function App() {
               <b>{s.code}</b>
             </h1>
             {switcher}
-            {!selected ? (
+            {page===7&&!online?<p>Analisis Teknikal membutuhkan data Yahoo. Data impor tidak digunakan. Buka Pengaturan untuk menghubungkan Yahoo.</p>:!selected ? (
               <p>
                 {local
                   ? "Buka server lokal untuk data riset."
@@ -1413,27 +1425,25 @@ function App() {
                 <div className="grid">
                   <section>
                     <h2>Harga {s.code} · Yahoo Finance</h2>
-                    <Plot data={s.b} dailyBars={completed} step={1440} vwap />
+                    <Plot data={s.b} dailyBars={completed} step={timeframe} onFrame={setTimeframe} vwap />
                   </section>
-                  <DailyBrief bars={completed} />
+                  <DailyBrief bars={candles} frame={frameLabel} />
                 </div>
-                <section>
-                  <h2>
-                    Ringkasan sesi · {stamp(s.z)} WIB ·{" "}
-                    {online ? "Yahoo" : origin}
-                  </h2>
-                  <p>{s.reason}</p>
+                <section className="quote19">
+                  {candle&&lastSource?<><h2>{s.code} · {frameLabel} · {intraday?"Candle terakhir":"Periode terakhir"}</h2>
+                  <p>Yahoo Finance · {s.code}.JK · {intraday?"Data 1 menit sampai "+stamp(lastSource)+" WIB":"Data harian sampai "+dayOf(lastSource.time)}{dayOf(lastSource.time)<dayOf(wib)?" · Riwayat sesi sebelumnya":""}</p>
                   <div className="session19">
                   {[
-                    ["Harga buka",fmt(s.b[0].open)],
-                    ["Terakhir",fmt(s.p)],
-                    ["Terendah",fmt(Math.min(...s.b.map(x=>x.low)))],
-                    ["Tertinggi",fmt(Math.max(...s.b.map(x=>x.high)))],
-                    ["Rata-rata (VWAP)",s.vw?fmt(s.vw):"—"],
-                    ["Volume (lot)",fmt(s.b.reduce((n,x)=>n+x.volume,0)/100)],
+                    ["Harga buka",fmt(candle.open)],
+                    ["Terakhir",fmt(candle.close)],
+                    ["Terendah",fmt(candle.low)],
+                    ["Tertinggi",fmt(candle.high)],
+                    ["Volume (lembar)",fmt(candle.volume)],
+                    ["Volume (lot)",fmt(candle.volume/100)],
                   ].map(([label,value])=><div key={label}>{label}<b>{value}</b></div>)}
                   </div>
-                  <p>{s.vw?"Harga terakhir "+(s.p===s.vw?"sama dengan":fmt(Math.abs(100*(s.p/s.vw-1)))+"% "+(s.p>s.vw?"di atas":"di bawah"))+" rata-rata harga tertimbang volume.":""} Ringkasan mengikuti data sesi yang tersedia.</p>
+                  <small>{intraday?"Harga dan volume hanya untuk candle terakhir, bukan total satu hari. Data menit Yahoo bisa berbeda dari laporan harian.":timeframe===1440?"Harga dan volume mengikuti candle harian Yahoo yang sudah selesai.":"Dihitung dari candle harian yang tersedia. Periode terakhir bisa belum lengkap."}</small>
+                  <a href={"https://finance.yahoo.com/quote/"+s.code+".JK/history/"} target="_blank" rel="noreferrer">Cek riwayat {s.code} di Yahoo ↗</a></>:<p>Data {frameLabel} belum tersedia untuk {s.code}. Pilih rentang lain atau perbarui data.</p>}
                 </section>
               </>
             )}
@@ -1546,11 +1556,11 @@ function App() {
           <footer>
             {online
 
-                ? "Yahoo Finance • estimasi dari candle 1 menit"
+                ? (page===7&&!intraday?"Yahoo Finance • candle harian":"Yahoo Finance • estimasi dari candle 1 menit")
                 : origin +
                   " • " +
                   new Date(s.z.time * 1000).toISOString().slice(0, 10)}{" "}
-            · Perubahan sejak pembukaan data · Tanpa koneksi broker ·{" "}
+            {page!==7&&"· Perubahan sejak pembukaan data "}· Tanpa koneksi broker ·{" "}
             <a href="https://www.tradingview.com/">
               Lightweight Charts™ © TradingView, Inc.
             </a>
