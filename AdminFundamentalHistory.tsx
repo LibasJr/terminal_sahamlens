@@ -1,8 +1,18 @@
 import { useEffect, useState } from "react";
 import type { Version } from "./fundamentalHistory";
 
-type Archive = { rows: Version[]; columns: string[] };
+type Archive = {
+  rows: Version[];
+  columns: string[];
+  sync: {
+    started: number | null; finished: number | null; next_at: number | null; note: string | null;
+    coverage: number; fresh: number; checked: number; batch: number; interval: number;
+    files: { file: string; checked: number; added: number; note: string }[];
+  };
+};
 const endpoint = "/api/admin/fundamental-history";
+const wib = (t: number | null) => t == null ? "—" :
+  new Date(t*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta"})+" WIB";
 const number = new Intl.NumberFormat("id-ID").format;
 
 export function AdminFundamentalHistory({ refresh }: { refresh: number }) {
@@ -17,13 +27,21 @@ export function AdminFundamentalHistory({ refresh }: { refresh: number }) {
   useEffect(() => {
     const controller = new AbortController();
     setError("");
-    fetch(endpoint, { cache: "no-store", signal: controller.signal })
-      .then(async res => {
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const res = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
         if (!res.ok) throw Error("Arsip belum bisa dibaca.");
-        save(await res.json());
-      })
-      .catch(cause => { if (!controller.signal.aborted) setError(String(cause.message)); });
-    return () => controller.abort();
+        const data: Archive = await res.json();
+        if (!controller.signal.aborted) save(data);
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Arsip belum bisa dibaca.");
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(load,30_000);
+      }
+    }
+    void load();
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [refresh, revision]);
 
   const rows = archive?.rows.filter(row => row.code.includes(code.toUpperCase().trim())) ?? [];
@@ -31,6 +49,18 @@ export function AdminFundamentalHistory({ refresh }: { refresh: number }) {
   return <section className="admin-inspection">
     <h2>Arsip fundamental</h2>
     <p>Versi laporan tahunan beserta tanggal publikasi. Angka pembanding dan penyajian kembali mulai tersedia pada tanggal publikasi dokumen yang memuatnya.</p>
+    {archive && <div className="admin-sync">
+      <h3>Sinkronisasi otomatis</h3>
+      <p>{archive.sync.note || "Menunggu pemeriksaan pertama"} · {number(archive.sync.checked)} emiten diperiksa pada putaran terakhir</p>
+      <p>Terakhir selesai {wib(archive.sync.finished)} · pemeriksaan berikutnya {wib(archive.sync.next_at)}</p>
+      <p>Yahoo Finance · {number(archive.sync.coverage)} emiten tersimpan, {number(archive.sync.fresh)} diambil dalam 24 jam terakhir.
+        Maksimal {archive.sync.batch} emiten tiap {archive.sync.interval} menit.</p>
+      <small>Snapshot Yahoo dipakai untuk audit terkini. Kalibrasi historis memakai laporan dengan bukti publikasi dari arsip di bawah.</small>
+      <h3>Folder impor otomatis</h3>
+      <p>CSV laporan yang sesuai template dibaca dari <code>.local/fundamental-inbox</code> atau lokasi ekspor yang dikonfigurasi.</p>
+      {archive.sync.files.length > 0 && <ul>{archive.sync.files.map((file, i) =>
+        <li key={file.file+i}>{file.file} · {file.note || number(file.added)+" versi ditambahkan"} · {wib(file.checked)}</li>)}</ul>}
+    </div>}
     {archive && <dl className="admin-counts">
       <div><dt>Emiten</dt><dd>{number(new Set(archive.rows.map(row => row.code)).size)}</dd></div>
       <div><dt>Versi data</dt><dd>{number(archive.rows.length)}</dd></div>

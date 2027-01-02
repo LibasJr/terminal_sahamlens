@@ -86,7 +86,12 @@ def research(code:str):
         out["events"] = actions(chart)
         return bars
 
-    for key,fn in [("annual",annual),("bank",bank),("daily",daily)]:
+    def latest_annual(k):
+        from fundamental_sync import FRESH, snapshot
+        observed, rows = snapshot(k)
+        return rows if observed and time.time()-observed < FRESH else annual(k)
+
+    for key,fn in [("annual",latest_annual),("bank",bank),("daily",daily)]:
         if code=="IHSG" and key!="daily":
             continue
         try:

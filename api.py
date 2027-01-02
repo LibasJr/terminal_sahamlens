@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from issuers import refresh
 import virtual
 import monitoring
+import fundamental_sync
 
 
 @asynccontextmanager
@@ -27,13 +28,16 @@ async def lifespan(app):
     app.state.started_at = system_time.time()
     paper = asyncio.create_task(virtual.scheduler())
     app.state.scheduler = paper
+    sync = None if virtual.public() else asyncio.create_task(fundamental_sync.scheduler())
     task = asyncio.create_task(watch())
     try:
         yield
     finally:
         paper.cancel()
         task.cancel()
-        await asyncio.gather(task,paper, return_exceptions=True)
+        if sync:
+            sync.cancel()
+        await asyncio.gather(task,paper,*([sync] if sync else []),return_exceptions=True)
 
 
 from fastapi.responses import JSONResponse

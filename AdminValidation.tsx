@@ -81,7 +81,7 @@ export function AdminValidation({ tab, refresh }: { tab: "signals" | "scores"; r
 
 type Report = {
   code: string; issuer: string; annual: (Annual & Record<string, unknown>)[];
-  fields: string[]; source: string; date: string | null; fetched_at: number;
+  fields: string[]; source: string; automatic?:boolean; date: string | null; fetched_at: number;
 };
 const fieldNames: Record<string, string> = {
   NetIncome: "Laba bersih", StockholdersEquity: "Ekuitas", TotalRevenue: "Pendapatan",
@@ -127,7 +127,7 @@ export function AdminFundamentals({ refresh }: { refresh: number }) {
     {error && <p className="admin-alert" role="alert">{code} · {error}</p>}
     {report && <>
       <h3>{report.code} · {report.issuer}</h3>
-      <p>{report.source} · diambil {new Date(report.fetched_at * 1000).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB
+      <p>{report.source}{report.automatic ? " · sinkron otomatis" : ""} · diambil {new Date(report.fetched_at * 1000).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB
         {report.date && " · acuan sesi " + report.date}</p>
       {report.annual.length ? <>
         <div className="admin-table" tabIndex={0} role="region" aria-label="Tabel kelengkapan fundamental">

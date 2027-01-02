@@ -12,6 +12,7 @@ from urllib3.exceptions import HTTPError as TransportError
 import activity
 import data_audit
 import fundamental_archive
+import fundamental_sync
 import history
 import issuers
 import research
@@ -113,20 +114,22 @@ def fundamentals(request: Request, code: str):
         if issuer is None:
             raise HTTPException(404, "Kode tidak ditemukan di master emiten lokal.")
         session = virtual.latest(db)
+    observed, annual = fundamental_sync.snapshot(code)
     try:
-        annual = research.annual(code, strict=True)
+        if observed is None:
+            annual = research.annual(code, strict=True)
     except (OSError, TransportError, ValueError, TypeError, KeyError, IndexError):
         raise HTTPException(502, "Laporan Yahoo Finance belum bisa dibaca.")
     return dict(code=code, issuer=issuer["name"], annual=annual, fields=research.fields,
                 date=time.strftime('%Y-%m-%d',time.gmtime(session)) if session is not None else None,
-                fetched_at=int(time.time()), source="Yahoo Finance")
+                fetched_at=observed or int(time.time()), source="Yahoo Finance", automatic=observed is not None)
 
 
 @router.get("/api/admin/fundamental-history")
 def fundamental_history(request: Request):
     if virtual.public() or not virtual.trusted(request):
         raise HTTPException(403, "Arsip fundamental hanya tersedia di terminal lokal.")
-    return {"rows":fundamental_archive.versions(), "columns":fundamental_archive.COLUMNS}
+    return {"rows":fundamental_archive.versions(), "columns":fundamental_archive.COLUMNS,"sync":fundamental_sync.status()}
 
 
 @router.post("/api/admin/fundamental-history")

@@ -1,5 +1,13 @@
 # SahamLens 0.19
 
+## Sinkronisasi fundamental otomatis
+
+Server lokal mengambil laporan tahunan dari Yahoo Finance dalam batch maksimal 16 emiten setiap 20 menit. Emiten yang berhasil diperiksa masuk antrean lagi setelah 24 jam. Cakupan penuh bergantung pada jumlah emiten dan respons Yahoo. Saat Yahoo membatasi permintaan, batch berikutnya menunggu 2 jam. Snapshot terakhir yang berhasil tetap tersedia saat sumber gagal. Waktu pengambilan Yahoo dicatat sebagai waktu observasi.
+
+Letakkan ekspor laporan bertanggal publikasi di `.local/fundamental-inbox` dalam format CSV dari **Arsip Fundamental → Unduh template**. Atur `LENS_FUNDAMENTAL_INBOX` untuk folder lain atau `LENS_LEGACY_FUNDAMENTAL_CSV` untuk satu ekspor tetap dari SahamLens lama. Sinkronisasi membaca berkas sumber dan menambahkan versi valid tanpa mengubah berkas. Data Yahoo terkini dan rasio historis lama tidak otomatis menjadi bukti tanggal publikasi. Angka induk dan tautan bukti tetap diperlukan untuk kalibrasi historis.
+
+Untuk menjalankan job saat server mati, jadwalkan `python fundamental_sync.py` setiap 20 menit dengan dependensi Python terminal dan direktori kerja repo. Di Windows gunakan Task Scheduler, dan di Linux gunakan cron. Server lokal dan scheduler sistem berbagi jadwal di SQLite agar tidak mengambil batch yang sama. Status, cakupan dan hasil impor terlihat di halaman Arsip Fundamental.
+
 ## Arsip publikasi fundamental
 
 Menu **Admin & Monitoring → Arsip fundamental** menyimpan versi laporan tahunan per kode, akhir tahun buku, dan tanggal publikasi di SQLite. Gunakan angka laba dan ekuitas yang diatribusikan kepada pemilik entitas induk dalam unit penuh. Sertakan URL laporan dan bukti tanggal publikasi. Kolom template memakai tanggal ISO YYYY-MM-DD dan nominal tanpa pemisah ribuan.
