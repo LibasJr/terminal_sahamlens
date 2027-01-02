@@ -9,6 +9,7 @@ from threading import Lock
 import urllib3
 pool = urllib3.PoolManager(maxsize=4, block=True, retries=False, timeout=7)
 from urllib.error import HTTPError
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException
 
@@ -63,15 +64,18 @@ def record_yahoo(start, error=None):
 
 
 def request_chart(code, query):
+    return request_symbol("^JKSE" if code == "IHSG" else code + ".JK", query)
+
+
+def request_symbol(symbol, query):
     start = time.monotonic()
-    symbol = "%5EJKSE" if code == "IHSG" else code + ".JK"
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?{query}"
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol, safe='')}?{query}"
     try:
         response = pool.request("GET", url, headers={"User-Agent":"Mozilla/5.0 SahamLens/0.6"})
         if response.status != 200:
             raise HTTPError(url, response.status, "Chart", {}, None)
         result = json.loads(response.data)["chart"]["result"][0]
-        if result["meta"]["symbol"].upper() != ("^JKSE" if code == "IHSG" else symbol):
+        if result["meta"]["symbol"].upper() != symbol.upper():
             raise ValueError("Simbol berbeda")
     except HTTPError as exc:
         record_yahoo(start, f"HTTP {exc.code}")

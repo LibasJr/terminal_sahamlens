@@ -1,4 +1,5 @@
 import { DailyRadar } from "./AdminJournal";
+import { Macro } from "./Macro";
 import { SessionPlanner } from "./SessionPlanner";
 import { AdminMonitoring } from "./AdminMonitoring";
 import {DemoTrade,type Levels} from "./DemoTrade"
@@ -10,7 +11,7 @@ import ArchivePanel from "./ArchivePanel";
 import HistoryPanel from "./HistoryPanel";
 import IssuerMaster from "./IssuerMaster";
 import {Evaluation} from "./EvaluationPanel"
-import { Newspaper, ChartColumn, Wallet, Gauge, Radar } from "lucide-react";
+import { Newspaper, ChartColumn, Wallet, Gauge, Radar, Globe } from "lucide-react";
 import { useState as state, useRef, useEffect } from "react";
 import "./connectivity";
 import { createRoot } from "react-dom/client";
@@ -339,7 +340,8 @@ function Planner({
 import { DailyBrief, Fundamentals, dayOf, type Report } from "./Research.tsx";
 import { Library } from "./Library";
 function App() {
-  const localAdmin = location.protocol !== "file:" &&
+  const local = location.protocol === "file:";
+  const localAdmin = !local &&
     ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
   useEffect(() => {
     if (location.protocol === "file:") return;
@@ -386,7 +388,8 @@ function App() {
   const [market, setMarket] = state<Market>({}),
     [showMenu, menu] = state(false),
     [page, go] = state(
-      location.search === "?radar=1" ? 14 : location.search === "?admin=1" && localAdmin
+      location.search === "?macro=1" && !local ? 15
+        : location.search === "?radar=1" ? 14 : location.search === "?admin=1" && localAdmin
         ? 13
         : location.search === "?virtual=1"
           ? 12
@@ -418,7 +421,6 @@ function App() {
     [benchmark, bench] = state<Bar[]>([]),
     [now, tickTime] = state(Date.now() / 1000),
     [missing, missingSet] = state("");
-  const local = location.protocol === "file:";
 
   const [directory, setDirectory] = state<
     Record<string, { name: string; board: string }>
@@ -969,6 +971,9 @@ function App() {
         {!local && <button className={page === 14 ? "active" : ""} onClick={() => open(14)}>
           <Radar size={20} /> Radar Harian
         </button>}
+        {!local && <button className={page === 15 ? "active" : ""} onClick={() => open(15)}>
+          <Globe size={20} /> Makro
+        </button>}
         {localAdmin && <button className={page === 13 ? "admin-nav active" : "admin-nav"} onClick={() => open(13)}>
           <Gauge size={20} /> Admin &amp; Monitoring
         </button>}
@@ -1513,6 +1518,7 @@ function App() {
         )}
         {page === 13 && localAdmin && <AdminMonitoring open={open} />}
         {page === 14 && !local && <DailyRadar open={open} />}
+        {page === 15 && !local && <Macro />}
         {page===12&&<DemoTrade chart={(code,levels)=><Plot data={[]} code={code} step={1440} levels={levels} />} />}
         {page===11&&<Evaluation/>}
         {page === 10 && !local && <SessionPlanner />}

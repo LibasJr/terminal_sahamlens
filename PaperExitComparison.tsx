@@ -15,15 +15,41 @@ export function PaperExitComparison({ report }: { report: PaperExitReport }) {
   const pending = state?.pending;
   const compared = state?.closed.length ?? 0;
   const filter = state?.trailingFilter;
+  const corporate = state?.corporateComparison;
+  const variants = [
+    {
+      label: "Tanpa filter risiko",
+      account: state?.trailing,
+      base: corporate?.baseline,
+      skipped: 0,
+    },
+    {
+      label: "Aksi korporasi saja",
+      account: corporate?.account,
+      base: corporate
+        ? {
+            initial: corporate.baseline.initial,
+            drawdown: corporate.account.drawdown,
+          }
+        : undefined,
+      skipped: corporate?.corporateRejected ?? 0,
+    },
+    {
+      label: "Aksi korporasi + batas ATR",
+      account: filter?.account,
+      base: corporate?.combined,
+      skipped: corporate?.combinedRejected ?? 0,
+    },
+  ];
   return (
     <section className="admin-inspection">
-      <h2>Paper trading 2027 · Trailing 1 ATR vs tutup H+5</h2>
+      <h2>Paper trading 2027 · Trailing 1 ATR</h2>
       <p>
-        Kedua portofolio mulai dengan {rupiah(CAPITAL)}, memakai Rencana Sesi
-        yang tercatat sebelum harga buka, dan membeli saham dengan jumlah lot
-        yang sama. Satu kelompok posisi berjalan selama lima sesi bursa. Modal
-        untuk posisi berikutnya memakai saldo yang lebih kecil agar jumlah lot
-        tetap sama.
+        Modal awal {rupiah(CAPITAL)} per portofolio. Semua jalur memakai Rencana
+        Sesi yang tercatat sebelum harga buka, dan membeli saham dengan jumlah
+        lot yang sama. Satu kelompok posisi berjalan selama lima sesi bursa.
+        Modal untuk posisi berikutnya memakai saldo yang lebih kecil agar jumlah
+        lot tetap sama.
       </p>
       <p>
         Fee beli {pct(tradeCosts.buyFee * 100)}, fee jual{" "}
@@ -33,14 +59,13 @@ export function PaperExitComparison({ report }: { report: PaperExitReport }) {
         order disimulasikan dari candle harian Yahoo.
       </p>
       <p>
-        Portofolio pembanding trailing memakai batas ATR {ATR_LIMIT}% dari harga
-        tutup sinyal dan filter aksi korporasi. Slot yang tersaring tetap di
-        kas.
+        Filter gabungan menambahkan batas ATR {ATR_LIMIT}% dari harga tutup saat
+        sinyal. Anggaran posisi yang tersaring tetap di kas.
       </p>
       {report?.blocked && (
         <p className="admin-alert" role="status">
           Pembaruan tertahan di {day(report.blocked.date)} ·{" "}
-          {report.blocked.code} · {report.blocked.reason}. Kedua portofolio
+          {report.blocked.code} · {report.blocked.reason}. Semua portofolio
           ditampilkan hingga sesi terakhir yang lengkap.
         </p>
       )}
@@ -61,7 +86,8 @@ export function PaperExitComparison({ report }: { report: PaperExitReport }) {
         )
       )}
       {state?.started ? (
-        <>
+        <details>
+          <summary>Pembanding tutup H+5 sejak awal</summary>
           <div
             className="admin-table"
             tabIndex={0}
@@ -107,71 +133,75 @@ export function PaperExitComparison({ report }: { report: PaperExitReport }) {
             portofolio berdasarkan harga tutup, termasuk saat posisi masih
             berjalan.
           </small>
-        </>
+        </details>
       ) : (
         <p>Hasil neto dan drawdown tersedia setelah transaksi pertama.</p>
       )}
-      {filter && state && filter.offered > 0 && (
-        <section>
-          <h3>Trailing 1 ATR · Dengan dan tanpa filter</h3>
+      <section>
+        <h3>Trailing 1 ATR · Dengan dan tanpa filter</h3>
+        {corporate && (
           <p>
-            Perbandingan sejak {day(filter.since)} ·{" "}
-            {number(filter.rejected.length)} dari {number(filter.offered)}{" "}
-            kandidat tersaring.
+            Perbandingan sejak {day(corporate.since)} ·{" "}
+            {number(corporate.offered)} posisi tersedia pada sinyal yang sama.
           </p>
-          <div
-            className="admin-table"
-            tabIndex={0}
-            role="region"
-            aria-label="Paper trading dengan dan tanpa filter"
-          >
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Filter</th>
-                  <th scope="col">Nilai portofolio</th>
-                  <th scope="col">Hasil neto</th>
-                  <th scope="col">Drawdown maksimum</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>Tanpa filter risiko</td>
-                  <td>{rupiah(state.trailing.equity)}</td>
-                  <td>
-                    {pct(100 * (state.trailing.equity / filter.initial - 1))}
-                  </td>
-                  <td>{pct(filter.baselineDrawdown)}</td>
-                </tr>
-                <tr>
-                  <td>Aksi korporasi + batas ATR</td>
-                  <td>{rupiah(filter.account.equity)}</td>
-                  <td>
-                    {pct(100 * (filter.account.equity / filter.initial - 1))}
-                  </td>
-                  <td>{pct(filter.account.drawdown)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          {!!filter.rejected.length && (
-            <details>
-              <summary>Kandidat terbaru yang tersaring</summary>
-              <ul>
-                {filter.rejected
-                  .slice(-25)
-                  .reverse()
-                  .map((row) => (
-                    <li key={row.signal + row.code}>
-                      {day(row.signal)} · {row.code} · {filterLabel(row)} · ATR{" "}
-                      {pct(row.atrPct)}
-                    </li>
-                  ))}
-              </ul>
-            </details>
-          )}
-        </section>
-      )}
+        )}
+        <div
+          className="admin-table"
+          tabIndex={0}
+          role="region"
+          aria-label="Tiga jalur trailing 1 ATR"
+        >
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Filter</th>
+                <th scope="col">Tersaring</th>
+                <th scope="col">Nilai portofolio</th>
+                <th scope="col">Hasil neto</th>
+                <th scope="col">Drawdown maksimum</th>
+              </tr>
+            </thead>
+            <tbody>
+              {variants.map(({ label, account, base, skipped }) => {
+                const ready = corporate?.offered && account && base;
+                return (
+                  <tr key={label}>
+                    <td>{label}</td>
+                    <td>{ready ? number(skipped) : "—"}</td>
+                    <td>{ready ? rupiah(account.equity) : "—"}</td>
+                    <td>
+                      {ready && account
+                        ? pct(100 * (account.equity / ready.initial - 1))
+                        : "—"}
+                    </td>
+                    <td>{ready ? pct(ready.drawdown) : "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <small>
+          Drawdown dihitung dari nilai penutupan harian selama periode
+          pembanding.
+        </small>
+        {!!filter?.rejected.length && (
+          <details>
+            <summary>Kandidat terbaru yang tersaring</summary>
+            <ul>
+              {filter.rejected
+                .slice(-25)
+                .reverse()
+                .map((row) => (
+                  <li key={row.signal + row.code}>
+                    {day(row.signal)} · {row.code} · {filterLabel(row)} · ATR{" "}
+                    {pct(row.atrPct)}
+                  </li>
+                ))}
+            </ul>
+          </details>
+        )}
+      </section>
       {pending && (
         <details>
           <summary>Posisi berjalan · H+{pending.age} dari 5</summary>

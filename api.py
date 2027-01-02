@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from issuers import refresh
 import virtual
 import monitoring
+import macro
 import fundamental_sync
 import session_journal
 
@@ -115,6 +116,7 @@ from history import router as history_api
 app.include_router(virtual.router)
 app.include_router(history_api)
 app.include_router(monitoring.router)
+app.include_router(macro.router)
 app.include_router(session_journal.router)
 app.include_router(research_api)
 app.include_router(router)

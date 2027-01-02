@@ -34,6 +34,7 @@ type Position = {
   stop: number;
   lastClose: number;
   passedFilter?: boolean;
+  passedCorporate?: boolean;
   trailing?: Exit;
 };
 type Basket = {
@@ -69,6 +70,16 @@ type FilterAccount = {
     typeof entryFilter
   >)[];
 };
+type CorporateComparison = {
+  since: number;
+  offered: number;
+  corporateRejected: number;
+  combinedRejected: number;
+  baseline: EquityPeriod;
+  combined: EquityPeriod;
+  account: Account;
+};
+type EquityPeriod = { initial: number; peak: number; drawdown: number };
 export type PaperExitState = {
   last: number;
   started: number;
@@ -77,10 +88,26 @@ export type PaperExitState = {
   pending: Basket | null;
   trailing: Account;
   fixed: Account;
-  curve: { date: number; trailing: number; fixed: number; filtered?: number }[];
+  curve: {
+    date: number;
+    trailing: number;
+    fixed: number;
+    filtered?: number;
+    corporate?: number;
+  }[];
   closed: Closed[];
   trailingFilter?: FilterAccount;
+  corporateComparison?: CorporateComparison;
 };
+
+function period(initial: number): EquityPeriod {
+  return { initial, peak: initial, drawdown: 0 };
+}
+
+function mark(period: { peak: number; drawdown: number }, equity: number) {
+  period.peak = Math.max(period.peak, equity);
+  period.drawdown = Math.min(period.drawdown, 100 * (equity / period.peak - 1));
+}
 
 function account(initial = CAPITAL): Account {
   return {
@@ -169,10 +196,26 @@ export function advancePaperExit(input: Input) {
       };
     }
     const filtered = state.trailingFilter;
-    if (entry?.picks.length && filtered) {
+    if (!state.corporateComparison && !state.pending && filtered) {
+      state.corporateComparison = {
+        since: date,
+        offered: 0,
+        corporateRejected: 0,
+        combinedRejected: 0,
+        baseline: period(state.trailing.cash),
+        combined: period(filtered.account.cash),
+        account: account(state.trailing.cash),
+      };
+    }
+    const corporate = state.corporateComparison;
+    if (entry?.picks.length && filtered && corporate) {
       const budget =
-        Math.min(state.trailing.cash, state.fixed.cash, filtered.account.cash) /
-        entry.picks.length;
+        Math.min(
+          state.trailing.cash,
+          state.fixed.cash,
+          filtered.account.cash,
+          corporate.account.cash,
+        ) / entry.picks.length;
       const positions: Position[] = [];
       for (const pick of entry.picks) {
         const source = bars.get(pick.code)!;
@@ -203,8 +246,12 @@ export function advancePaperExit(input: Input) {
           input.series[pick.code][Math.max(0, signalIndex - 13)].time,
           input.actions?.[pick.code],
         );
-        const passedFilter = !filter.highAtr && !filter.action;
+        const passedCorporate = !filter.action;
+        const passedFilter = !filter.highAtr && passedCorporate;
         filtered.offered++;
+        corporate.offered++;
+        if (!passedCorporate) corporate.corporateRejected++;
+        if (!passedFilter) corporate.combinedRejected++;
         if (!passedFilter)
           filtered.rejected.push({ code: pick.code, signal, ...filter });
         positions.push({
@@ -215,6 +262,7 @@ export function advancePaperExit(input: Input) {
           stop,
           lastClose: bar.close,
           passedFilter,
+          passedCorporate,
         });
       }
       if (positions.length) {
@@ -228,6 +276,14 @@ export function advancePaperExit(input: Input) {
           (total, p) =>
             total +
             (p.passedFilter ? buyCost(p.entry * p.lots * 100, entry.costs) : 0),
+          0,
+        );
+        corporate.account.cash -= positions.reduce(
+          (total, p) =>
+            total +
+            (p.passedCorporate
+              ? buyCost(p.entry * p.lots * 100, entry.costs)
+              : 0),
           0,
         );
         state.started += positions.length;
@@ -244,6 +300,7 @@ export function advancePaperExit(input: Input) {
     let trailValue = 0;
     let fixedValue = 0;
     let filteredValue = 0;
+    let corporateValue = 0;
     const basket = state.pending;
     if (basket) {
       basket.age++;
@@ -270,9 +327,14 @@ export function advancePaperExit(input: Input) {
               filtered.account.cash += netSale(price * shares, basket.costs);
               filtered.account.exits++;
             }
+            if (p.passedCorporate && corporate) {
+              corporate.account.cash += netSale(price * shares, basket.costs);
+              corporate.account.exits++;
+            }
           } else {
             trailValue += closeValue;
             if (p.passedFilter) filteredValue += closeValue;
+            if (p.passedCorporate) corporateValue += closeValue;
             const atr = riskLevels(
               input.series[p.code].slice(Math.max(0, i - 14), i + 1),
             )?.atr;
@@ -307,13 +369,14 @@ export function advancePaperExit(input: Input) {
       [state.trailing, trailValue],
       [state.fixed, fixedValue],
       ...(filtered ? [[filtered.account, filteredValue] as const] : []),
+      ...(corporate ? [[corporate.account, corporateValue] as const] : []),
     ] as const) {
       account.equity = account.cash + value;
-      account.peak = Math.max(account.peak, account.equity);
-      account.drawdown = Math.min(
-        account.drawdown,
-        100 * (account.equity / account.peak - 1),
-      );
+      mark(account, account.equity);
+    }
+    if (corporate && filtered) {
+      mark(corporate.baseline, state.trailing.equity);
+      mark(corporate.combined, filtered.account.equity);
     }
     if (filtered) {
       filtered.baselinePeak = Math.max(
@@ -330,6 +393,7 @@ export function advancePaperExit(input: Input) {
       trailing: state.trailing.equity,
       fixed: state.fixed.equity,
       filtered: filtered?.account.equity,
+      corporate: corporate?.account.equity,
     });
     state.last = date;
   }

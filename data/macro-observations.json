@@ -1,0 +1,96 @@
+{
+  "market": {
+    "USDIDR": {
+      "value": 18405,
+      "date": "2026-12-31",
+      "previous": 18480,
+      "previousDate": "2026-12-30",
+      "source": "Investing.com",
+      "url": "https://www.investing.com/currencies/usd-idr-historical-data"
+    },
+    "DXY": {
+      "value": 107.44,
+      "date": "2026-12-31",
+      "previous": 107,
+      "previousDate": "2026-12-30",
+      "source": "Yahoo Finance",
+      "url": "https://finance.yahoo.com/quote/DX-Y.NYB/history/?frequency=1d"
+    },
+    "US10Y": {
+      "value": 5.2,
+      "date": "2026-12-31",
+      "previous": 5.06,
+      "previousDate": "2026-12-30",
+      "source": "Yahoo Finance",
+      "url": "https://finance.yahoo.com/quote/%5ETNX/history/?ltr=1"
+    },
+    "WTI": {
+      "value": 80.87,
+      "date": "2026-12-31",
+      "previous": 77.43,
+      "previousDate": "2026-12-30",
+      "source": "Stocknear · NYMEX",
+      "url": "https://stocknear.com/commodities/crude-oil/history"
+    },
+    "GOLD": {
+      "value": 3596.7,
+      "date": "2026-12-31",
+      "previous": 3533.6,
+      "previousDate": "2026-12-30",
+      "source": "Yahoo Finance",
+      "url": "https://finance.yahoo.com/quote/GC%3DF/history/?guccounter=1"
+    }
+  },
+  "domestic": {
+    "BI_RATE": {
+      "value": 6.25,
+      "date": "2026-12-16",
+      "period": "16 Desember 2026",
+      "previous": 6,
+      "previousDate": "2026-11-18",
+      "previousPeriod": "18 November 2026",
+      "source": "Bank Indonesia",
+      "url": "https://www.bi.go.id/id/statistik/indikator/BI-Rate.aspx"
+    },
+    "INFLATION": {
+      "value": 3.01,
+      "date": "2026-11-30",
+      "period": "November 2026",
+      "previous": 3.23,
+      "previousDate": "2026-10-31",
+      "previousPeriod": "Oktober 2026",
+      "source": "Bank Indonesia · data inflasi",
+      "url": "https://www.bi.go.id/id/statistik/indikator/data-inflasi.aspx"
+    },
+    "GDP": {
+      "value": 5.47,
+      "date": "2026-09-30",
+      "period": "Triwulan III 2026",
+      "previous": 5.29,
+      "previousDate": "2026-06-30",
+      "previousPeriod": "Triwulan II 2026",
+      "source": "BPS via Kemenko Perekonomian",
+      "url": "https://ekon.go.id/publikasi/detail/7201/ekonomi-indonesia-triwulan-iii-2026-tumbuh-547-fundamental-kuat-jaga-momentum-pertumbuhan"
+    },
+    "RESERVES": {
+      "value": 147.923,
+      "date": "2026-11-30",
+      "period": "November 2026",
+      "previous": 146.765,
+      "previousDate": "2026-10-30",
+      "previousPeriod": "Oktober 2026",
+      "source": "Bank Indonesia",
+      "url": "https://www.bi.go.id/id/statistik/indikator/indikator-moneter.aspx"
+    },
+    "CURRENT_ACCOUNT": {
+      "value": -0.5,
+      "date": "2026-09-30",
+      "period": "Triwulan III 2026",
+      "previous": -3.4,
+      "previousDate": "2026-06-30",
+      "previousPeriod": "Triwulan II 2026",
+      "source": "Bank Indonesia",
+      "url": "https://www.bi.go.id/id/publikasi/ruang-media/news-release/Pages/sp_2825526.aspx"
+    }
+  }
+}

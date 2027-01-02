@@ -1057,6 +1057,46 @@ nav .admin-nav { white-space: normal; text-align: left; line-height: 1.25; } nav
 .admin-pagination { justify-content: flex-end; }
 .admin-inspection small { display: block; margin-top: 10px; }
 
+.macro-page{display:grid;gap:14px;min-width:0}
+.macro-heading,.macro-panel-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.macro-heading h1,.macro-panel h2{margin:0}
+.macro-heading p{margin:4px 0 0;color:#a2b8cb}
+.macro-refresh,.macro-panel h2{display:flex;align-items:center;gap:8px}
+.macro-panel h2{font-size:17px}
+.macro-panel h2 svg{color:var(--c);flex-shrink:0}
+.macro-panel-head small,.macro-muted{color:#a2b8cb}
+.macro-panel-head small,.macro-panel small{background:none;border:0;padding:0;font-size:12px}
+.macro-layout{display:grid;gap:14px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.macro-panel{background:#111923;min-width:0;padding:15px}
+.macro-indicators{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
+.macro-indicator{background:#0d1723;border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+.macro-indicator h3{font-size:13px;margin:0;color:#b7cbdf;font-weight:600}
+.macro-number{font-size:25px;font-weight:700;margin:4px 0;letter-spacing:-.02em}
+.macro-number small{font-size:11px;color:#a2b8cb;font-weight:400;letter-spacing:0}
+.macro-period{font-size:12px;color:#b7cbdf}
+.macro-detail,.macro-byline{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap;font-size:11px;color:#9db3c7;margin-top:7px}
+.macro-byline{border-top:1px solid var(--line);padding-top:8px;justify-content:space-between}
+.macro-page a{display:inline-flex;align-items:center;gap:3px;text-decoration:none}
+.macro-page a:hover{text-decoration:underline}
+.macro-up{color:#54ddb0}
+.macro-down{color:#ff8899}
+.macro-table{overflow:auto;margin:11px 0}
+.macro-table table{width:100%;border-collapse:collapse}
+.macro-table td,.macro-table th{text-align:right;white-space:nowrap;padding:8px 6px;border-bottom:1px solid var(--line)}
+.macro-table tr{cursor:default}
+.macro-table th:first-child{text-align:left}
+.macro-table thead th{color:#a2b8cb;font-size:11px}
+.macro-table th small,.macro-table td small{display:block;color:#a2b8cb;margin-top:2px;font-weight:400}
+.macro-context,.macro-sources{grid-column:1/-1}
+.macro-context dl,.macro-sources ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:11px 0 0}
+.macro-context dd{margin:3px 0 0}
+.macro-context dd:first-of-type{font-size:17px;font-weight:700}
+.macro-sources{border:1px solid var(--line);border-radius:8px;background:#111923;padding:13px}
+.macro-sources li{list-style:none;display:grid;gap:3px;color:#a2b8cb;font-size:12px}
+.macro-sources li span:first-child{color:#e6edf5;font-weight:600}
+@media(max-width:1000px){.macro-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){.macro-context dl,.macro-sources ul{grid-template-columns:minmax(0,1fr)}.macro-sources ul{padding-left:0}.macro-number{font-size:21px}}
+
 .session-plan { margin-bottom: 16px; }
 .session-plan h2 { margin: 0; }
 .session-plan p, .session-plan small { color: #a2b8cb; }

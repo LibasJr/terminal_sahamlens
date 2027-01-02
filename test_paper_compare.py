@@ -110,3 +110,36 @@ class PaperComparisonTest(unittest.TestCase):
         self.assertEqual(gate["account"]["drawdown"], 0)
         self.assertLess(report["trailing"]["equity"], 100_000_000)
         self.assertLess(gate["baselineDrawdown"], 0)
+        corporate = report["corporateComparison"]
+        self.assertEqual((corporate["corporateRejected"], corporate["combinedRejected"]), (1, 1))
+        self.assertEqual(corporate["account"]["equity"], 100_000_000)
+
+    def test_corporate_lane_keeps_high_atr_stock_without_a_corporate_action(self):
+        self.seed(atr=20)
+        self.assertEqual(paper_compare.update(DATES[-1]), 5)
+        state = self.read()["state"]
+        corporate = state["corporateComparison"]
+        self.assertEqual((corporate["offered"], corporate["corporateRejected"], corporate["combinedRejected"]),
+                         (1, 0, 1))
+        self.assertEqual(corporate["account"], state["trailing"])
+        self.assertEqual(corporate["baseline"]["drawdown"], corporate["account"]["drawdown"])
+        self.assertEqual(state["trailingFilter"]["account"]["equity"], 100_000_000)
+        self.assertEqual(state["curve"][-1]["corporate"], state["trailing"]["equity"])
+
+    def test_existing_positions_settle_before_three_way_comparison_begins(self):
+        self.seed()
+        self.assertEqual(paper_compare.update(ENTRY), 1)
+        old = self.read()
+        old["state"].pop("corporateComparison")
+        old["state"]["pending"]["positions"][0].pop("passedCorporate")
+        with storage.connection() as db:
+            db.execute("UPDATE paper_exit_snapshot SET payload=?", (json.dumps(old),))
+            next_session = DATES[-1] + DAY
+            db.execute("INSERT INTO daily_yahoo VALUES('IHSG',?,100,101,99,100,10)", (next_session,))
+        self.assertEqual(paper_compare.update(next_session), 5)
+        state = self.read()["state"]
+        comparison = state["corporateComparison"]
+        self.assertEqual((comparison["since"], comparison["offered"]), (next_session, 0))
+        self.assertEqual(comparison["account"]["equity"], state["trailing"]["equity"])
+        self.assertEqual(comparison["account"]["exits"], 0)
+        self.assertEqual(len(state["closed"]), 1)
