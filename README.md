@@ -6,7 +6,21 @@ Server lokal mengambil laporan tahunan dari Yahoo Finance dalam batch maksimal 1
 
 Letakkan ekspor laporan bertanggal publikasi di `.local/fundamental-inbox` dalam format CSV dari **Arsip Fundamental → Unduh template**. Atur `LENS_FUNDAMENTAL_INBOX` untuk folder lain atau `LENS_LEGACY_FUNDAMENTAL_CSV` untuk satu ekspor tetap dari SahamLens lama. Sinkronisasi membaca berkas sumber dan menambahkan versi valid tanpa mengubah berkas. Data Yahoo terkini dan rasio historis lama tidak otomatis menjadi bukti tanggal publikasi. Angka induk dan tautan bukti tetap diperlukan untuk kalibrasi historis.
 
-Untuk menjalankan job saat server mati, jadwalkan `python fundamental_sync.py` setiap 20 menit dengan dependensi Python terminal dan direktori kerja repo. Di Windows gunakan Task Scheduler, dan di Linux gunakan cron. Server lokal dan scheduler sistem berbagi jadwal di SQLite agar tidak mengambil batch yang sama. Status, cakupan dan hasil impor terlihat di halaman Arsip Fundamental.
+### Cron di VPS Linux
+
+Jalankan server dan cron dari checkout Terminal SahamLens yang sama dengan akun layanan yang sama. Interpreter dari `.venv/bin/python` memakai dependensi pada `requirements.txt`. Folder `.local` pada checkout itu menyimpan SQLite, master emiten dan laporan privat. Pastikan master tersedia sebelum pemeriksaan pertama.
+
+```sh
+sh deploy/install-fundamental-cron.sh --print
+sh deploy/install-fundamental-cron.sh
+crontab -l
+```
+
+Installer menambahkan atau memperbarui satu baris milik Terminal SahamLens pada crontab akun saat ini. Entri lain dipertahankan. Cron memeriksa antrean tiap menit. SQLite mengizinkan satu batch setiap 20 menit atau sesuai jeda Yahoo. Job yang berjalan mencatat keluaran ke `.local/fundamental-sync.log`. Periksa log dan status sinkronisasi setelah putaran perdana. Untuk VPS dengan pengaturan server privat, set `LENS_FUNDAMENTAL_SCHEDULER=cron` pada proses server agar pemicu internal berhenti. Mode publik sudah memakai pemicu eksternal untuk job fundamental. Server lokal memakai pemicu internal secara default.
+
+Jika ekspor lama berada di luar inbox default, isi `.local/fundamental-cron.env` dengan penetapan variabel shell, misalnya `LENS_LEGACY_FUNDAMENTAL_CSV='/srv/exports/fundamental-published.csv'`. Simpan pengaturan itu di VPS. Cron membaca laporan yang memenuhi format arsip dan memakai mekanisme SQLite yang sama untuk jeda Yahoo serta penguncian batch.
+
+Untuk penggantian SahamLens lama, verifikasi Terminal SahamLens dan impor sumber lebih dulu. Pada saat alih layanan, nonaktifkan entri fundamental lama yang memang digantikan. Pertahankan job pembuat ekspor selama Terminal SahamLens masih membutuhkannya. Installer hanya mengelola baris cron fundamental Terminal SahamLens.
 
 ## Arsip publikasi fundamental
 

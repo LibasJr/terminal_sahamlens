@@ -131,6 +131,8 @@ def run_once():
             db.execute("UPDATE fundamental_job SET finished=?,next_at=?,note=?,checked=? WHERE id=1 AND started=?",
                        (int(time.time()),max(now+wait,int(time.time())),note,checked,now))
 
+    return True
+
 
 def snapshot(code):
     """Latest fetched Yahoo statements. The fetch timestamp is not a filing date."""
@@ -164,5 +166,5 @@ async def scheduler():
 
 
 if __name__ == "__main__":
-    run_once()
-    print(json.dumps(status(),ensure_ascii=False))
+    if run_once():
+        print(json.dumps(status(),ensure_ascii=False))

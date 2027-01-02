@@ -28,7 +28,9 @@ async def lifespan(app):
     app.state.started_at = system_time.time()
     paper = asyncio.create_task(virtual.scheduler())
     app.state.scheduler = paper
-    sync = None if virtual.public() else asyncio.create_task(fundamental_sync.scheduler())
+    sync = None
+    if not virtual.public() and os.getenv("LENS_FUNDAMENTAL_SCHEDULER") != "cron":
+        sync = asyncio.create_task(fundamental_sync.scheduler())
     task = asyncio.create_task(watch())
     try:
         yield
