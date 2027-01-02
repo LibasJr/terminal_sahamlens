@@ -11,6 +11,7 @@ from urllib3.exceptions import HTTPError as TransportError
 
 import activity
 import data_audit
+import fundamental_archive
 import history
 import issuers
 import research
@@ -119,3 +120,27 @@ def fundamentals(request: Request, code: str):
     return dict(code=code, issuer=issuer["name"], annual=annual, fields=research.fields,
                 date=time.strftime('%Y-%m-%d',time.gmtime(session)) if session is not None else None,
                 fetched_at=int(time.time()), source="Yahoo Finance")
+
+
+@router.get("/api/admin/fundamental-history")
+def fundamental_history(request: Request):
+    if virtual.public() or not virtual.trusted(request):
+        raise HTTPException(403, "Arsip fundamental hanya tersedia di terminal lokal.")
+    return {"rows":fundamental_archive.versions(), "columns":fundamental_archive.COLUMNS}
+
+
+@router.post("/api/admin/fundamental-history")
+async def import_fundamental_history(request: Request):
+    if virtual.public() or not virtual.trusted(request):
+        raise HTTPException(403, "Arsip fundamental hanya tersedia di terminal lokal.")
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw)+len(chunk)>fundamental_archive.LIMIT:
+            raise HTTPException(413, "Berkas maksimal 1 MB.")
+        raw.extend(chunk)
+    from starlette.concurrency import run_in_threadpool
+    try:
+        rows = fundamental_archive.parse_csv(raw)
+        return await run_in_threadpool(fundamental_archive.store,rows)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None

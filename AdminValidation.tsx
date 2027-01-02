@@ -12,6 +12,7 @@ export function AdminValidation({ tab, refresh }: { tab: "signals" | "scores"; r
   const [busy, setBusy] = useState(true);
   const [phase, setPhase] = useState("Uji 2026");
   const [horizon, setHorizon] = useState(5);
+  const [view, setView] = useState("technical");
   useEffect(() => {
     setBusy(true);
     setError("");
@@ -28,9 +29,11 @@ export function AdminValidation({ tab, refresh }: { tab: "signals" | "scores"; r
   }, [refresh]);
   const signals = tab === "signals";
   const rows = result?.signals.filter(row => row.phase === phase && row.horizon === horizon) ?? [];
-  const cells = result?.calibration.filter(row => row.phase === phase) ?? [];
+  const buckets = view === "combined" ? result?.combined : view === "matched" ? result?.matched : result?.calibration;
+  const cells = buckets?.filter(row => row.phase === phase) ?? [];
+  const coverage = result?.coverage.find(row => row.phase === phase);
   return <section className="admin-inspection">
-    <h2>{signals ? "Validasi sinyal historis" : "Kalibrasi skor teknikal"}</h2>
+    <h2>{signals ? "Validasi sinyal historis" : "Kalibrasi skor historis"}</h2>
     {busy && <p role="status">Menghitung dari arsip Yahoo lokal…</p>}
     {error && <p className="admin-alert" role="alert">{error}{result && " Hasil sebelumnya masih ditampilkan."}</p>}
     {result && <>
@@ -39,6 +42,11 @@ export function AdminValidation({ tab, refresh }: { tab: "signals" | "scores"; r
         <label>Periode <select value={phase} onChange={e => setPhase(e.target.value)}>
           <option value="Awal">2025</option><option>Uji 2026</option><option value="Baru">2027 dan sesudahnya</option>
         </select></label>
+        {!signals && <label>Skor <select value={view} onChange={e => setView(e.target.value)}>
+          <option value="technical">Teknikal · semua sampel</option>
+          <option value="combined">Gabungan · arsip bertanggal publikasi</option>
+          <option value="matched">Teknikal · sampel gabungan yang sama</option>
+        </select></label>}
         {signals && <label>Horizon <select value={horizon} onChange={e => setHorizon(+e.target.value)}>
           {[1,3,5].map(h => <option key={h} value={h}>H+{h}</option>)}
         </select></label>}
@@ -50,6 +58,10 @@ export function AdminValidation({ tab, refresh }: { tab: "signals" | "scores"; r
           </tr>)}</tbody>
         </table>
       </div> : <p>Belum ada periode uji lengkap pada arsip yang dipilih.</p>)}
+      {!signals && view !== "technical" && coverage && <p>
+        Cakupan {number(coverage.covered)} dari {number(coverage.eligible)} observasi layak · {number(coverage.symbols)} emiten.
+        {coverage.covered === 0 && " Belum ada pasangan laporan yang memenuhi syarat pada periode ini."}
+      </p>}
       {!signals && (cells.length ? <div className="admin-table" tabIndex={0} role="region" aria-label="Tabel kalibrasi skor">
         <table><thead><tr>{["Skor saat sinyal","Observasi","Data hilang","Posisi untung H+5","Rerata neto H+5"].map(t => <th key={t}>{t}</th>)}</tr></thead>
           <tbody>{cells.map(r => <tr key={r.range}>
@@ -59,7 +71,9 @@ export function AdminValidation({ tab, refresh }: { tab: "signals" | "scores"; r
       </div> : <p>Belum ada observasi kalibrasi pada periode yang dipilih.</p>)}
       <p>{signals
         ? "Lima saham per grup menurut aturan terminal. Masuk saat buka H+1 dan keluar saat tutup pada horizon pilihan. Kas berarti kandidat kurang dari lima atau filter pasar menahan posisi."
-        : "Skor teknikal 0–100 dihitung pada tanggal sinyal. Tabel mencakup emiten yang lolos pemeriksaan teknikal dan likuiditas pada tanggal itu. Laporan fundamental historis sesuai tanggal publikasi belum tersedia untuk kalibrasi skor gabungan."}</p>
+        : view === "technical"
+          ? "Skor teknikal 0–100 dihitung pada tanggal sinyal. Tabel mencakup emiten yang lolos pemeriksaan teknikal dan likuiditas pada tanggal itu."
+          : "Skor gabungan memakai 65% teknikal dan 35% fundamental. Laporan mulai dipakai setelah tanggal publikasinya. Bandingkan dengan Teknikal pada sampel gabungan yang sama. Cakupan mengikuti emiten yang dokumennya tersedia di arsip."}</p>
       <small>Observasi tiap lima sesi. Fee beli 0,15%, jual 0,25%, dan slippage 0,1% per sisi. Hasil retrospektif memakai master emiten saat ini.</small>
     </>}
   </section>;

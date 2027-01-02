@@ -1,5 +1,13 @@
 # SahamLens 0.19
 
+## Arsip publikasi fundamental
+
+Menu **Admin & Monitoring → Arsip fundamental** menyimpan versi laporan tahunan per kode, akhir tahun buku, dan tanggal publikasi di SQLite. Gunakan angka laba dan ekuitas yang diatribusikan kepada pemilik entitas induk dalam unit penuh. Sertakan URL laporan dan bukti tanggal publikasi. Kolom template memakai tanggal ISO YYYY-MM-DD dan nominal tanpa pemisah ribuan.
+
+Impor melalui menu dengan sesi masuk lokal, atau jalankan `python fundamental_archive.py path/ke/berkas.csv` dengan lingkungan Python server. Untuk dataset awal ASII dan BBCA dari publikasi emiten, jalankan `python fundamental_archive.py --seed` setelah master emiten tersedia. Impor ulang versi identik aman. Isi berbeda pada kunci versi yang sama membatalkan batch. Versi revisi dengan tanggal publikasi baru disimpan terpisah.
+
+Di **Kalibrasi skor**, pilih **Gabungan**. Formula terminal menggunakan 65% teknikal dan 35% fundamental. Versi laporan baru digunakan setelah tanggal publikasinya karena jam rilis tidak tercatat. Angka pembanding mengambil tanggal publikasi dokumen tempat angka tersebut muncul. Pilihan **Teknikal · sampel gabungan yang sama** memakai emiten, tanggal, dan hasil H+5 yang sama untuk perbandingan. Cakupan dataset awal hanya dua emiten.
+
 ## Mulai Demo Trade
 
 Buka **Demo Trade** → **Aktifkan email lama** atau **Daftar akun baru**. Keduanya memverifikasi kepemilikan email melalui OTP. Kirim ulang terkunci 60 detik setelah permintaan diterima; pengguna aktif pilih **Masuk**. Kirim OTP ke email, isi 6 digit dan kata sandi baru (minimal 10 karakter), simpan kode pemulihan. OTP berlaku 5 menit, maksimal 5 percobaan, jeda 60 detik. Pengguna terminal lokal lama tetap masuk dengan nama pengguna. Akun email terpisah mulai Rp100 juta virtual.

@@ -166,6 +166,10 @@ export function fundamentalScore(annual: Annual[], date: string) {
   return { y, fund, fundamental, roe, growth };
 }
 
+export function combinedScore(technical: number, fundamental: number) {
+  return (65 * technical + 35 * fundamental) / 100;
+}
+
 export function score(input: Input, base: Base) {
   const { code, annual } = input;
   const { bars, last, delta, technical, tech, high, low, ratio, vs, stretch } = technicalScore(input, base);
@@ -179,7 +183,7 @@ export function score(input: Input, base: Base) {
     delta,
     tech,
     fund,
-    total: (65 * tech + 35 * fund) / 100,
+    total: combinedScore(tech, fund),
     technical,
     fundamental,
     high,

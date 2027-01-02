@@ -1,3 +1,4 @@
+import { AdminFundamentalHistory } from "./AdminFundamentalHistory";
 import { AdminFundamentals, AdminValidation } from "./AdminValidation";
 import { AdminInspection } from "./AdminInspection";
 import { useEffect, useState } from "react";
@@ -42,7 +43,7 @@ const uptime = (seconds: number) => {
 };
 
 export function AdminMonitoring({ open }: { open: (page: number) => void }) {
-  const [tab, setTab] = useState<"monitoring" | "activity" | "audit" | "signals" | "scores" | "fundamentals">("monitoring");
+  const [tab, setTab] = useState<"monitoring" | "activity" | "audit" | "signals" | "scores" | "fundamentals" | "fundamentalHistory">("monitoring");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
@@ -107,11 +108,12 @@ export function AdminMonitoring({ open }: { open: (page: number) => void }) {
       </button>
     </div>
     <div className="tools admin-tabs" role="group" aria-label="Bagian admin">
-      {([["monitoring","Status sistem"],["activity","Aktivitas pengguna"],["audit","Audit data"],["signals","Validasi sinyal"],["scores","Kalibrasi skor"],["fundamentals","Audit fundamental"]] as const).map(([id,label]) =>
+      {([["monitoring","Status sistem"],["activity","Aktivitas pengguna"],["audit","Audit data"],["signals","Validasi sinyal"],["scores","Kalibrasi skor"],["fundamentals","Audit fundamental"],["fundamentalHistory","Arsip fundamental"]] as const).map(([id,label]) =>
         <button key={id} type="button" className={tab === id ? "active" : ""} aria-pressed={tab === id}
           onClick={() => setTab(id)}>{label}</button>)}
     </div>
-    {tab === "fundamentals" ? <AdminFundamentals refresh={refresh} />
+    {tab === "fundamentalHistory" ? <AdminFundamentalHistory refresh={refresh} />
+      : tab === "fundamentals" ? <AdminFundamentals refresh={refresh} />
       : tab === "signals" || tab === "scores" ? <AdminValidation tab={tab} refresh={refresh} />
       : tab !== "monitoring" ? <AdminInspection key={tab} tab={tab} refresh={refresh} /> : <>
     {error && <p className="admin-alert" role="alert">{error} {data && "Angka di bawah berasal dari pemeriksaan terakhir."}</p>}

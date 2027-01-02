@@ -67,7 +67,7 @@ def limited(request,path,write):
 @app.middleware('http')
 async def boundary(request,call_next):
     path=request.url.path
-    shared={'/api/bars':'import','/api/import-week':'import','/api/history':'history','/api/issuers':'import'}
+    shared={'/api/bars':'import','/api/import-week':'import','/api/history':'history','/api/issuers':'import','/api/admin/fundamental-history':'import'}
     write=request.method not in ('GET','HEAD')
     denied=not virtual.trusted(request)
     if write and not path.startswith('/api/virtual/'):

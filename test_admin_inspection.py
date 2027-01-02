@@ -111,3 +111,22 @@ class AdminInspectionTests(unittest.TestCase):
                 self.assertEqual(data["annual"], payload)
                 self.assertEqual(data["date"], "1970-01-02")
                 annual.assert_called_once_with("AAAA", strict=True)
+
+    def test_dated_archive_rejects_conflicts_atomically_and_keeps_revisions(self):
+        import fundamental_archive as archive
+        with storage.connection() as db:
+            issuers.latest(db)
+            db.execute("INSERT INTO issuer_snapshots(stamp,source,digest,payload) VALUES(1,'CSV','test',?)",
+                       (json.dumps({"AAAA":{"name":"Test","board":"Utama"}}),))
+        row=("AAAA","2023-12-31","2024-03-01","IDR",10,100,"https://example.invalid/a","https://example.invalid/b")
+        revision=row[:2]+("2025-03-01",)+row[3:4]+(20,)+row[5:]
+        conflict=row[:4]+(11,)+row[5:]
+        self.assertEqual(archive.store(archive.validate([row]))["added"],1)
+        self.assertEqual(archive.store(archive.validate([row]))["duplicates"],1)
+        with self.assertRaises(ValueError):
+            archive.store(archive.validate([revision,conflict]))
+        self.assertEqual(len(archive.versions()),1)
+        self.assertEqual(archive.store(archive.validate([revision]))["added"],1)
+        self.assertEqual([r["net_income"] for r in archive.versions()], [20,10])
+        with self.assertRaises(ValueError):
+            archive.validate([row[:2]+("2023-12-31",)+row[3:]])
