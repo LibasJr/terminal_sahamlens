@@ -1,4 +1,5 @@
 import { AdminJobs, AdminJournal } from "./AdminJournal";
+import { AdminExitValidation } from "./AdminExitValidation";
 import { AdminFundamentalHistory } from "./AdminFundamentalHistory";
 import { AdminFundamentals, AdminValidation } from "./AdminValidation";
 import { AdminInspection } from "./AdminInspection";
@@ -44,7 +45,7 @@ const uptime = (seconds: number) => {
 };
 
 export function AdminMonitoring({ open }: { open: (page: number) => void }) {
-  const [tab, setTab] = useState<"monitoring" | "activity" | "audit" | "signals" | "scores" | "fundamentals" | "fundamentalHistory" | "jobs" | "journal">("monitoring");
+  const [tab, setTab] = useState<"monitoring" | "activity" | "audit" | "signals" | "scores" | "fundamentals" | "fundamentalHistory" | "jobs" | "journal" | "exits">("monitoring");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
@@ -109,12 +110,13 @@ export function AdminMonitoring({ open }: { open: (page: number) => void }) {
       </button>
     </div>
     <div className="tools admin-tabs" role="group" aria-label="Bagian admin">
-      {([["monitoring","Status sistem"],["jobs","Riwayat Job"],["journal","Audit Jurnal Sinyal"],["activity","Aktivitas pengguna"],["audit","Audit data"],["signals","Validasi sinyal"],["scores","Kalibrasi skor"],["fundamentals","Audit fundamental"],["fundamentalHistory","Arsip fundamental"]] as const).map(([id,label]) =>
+      {([["monitoring","Status sistem"],["jobs","Riwayat Job"],["journal","Audit Jurnal Sinyal"],["activity","Aktivitas pengguna"],["audit","Audit data"],["signals","Validasi sinyal"],["exits","Validasi TP/SL"],["scores","Kalibrasi skor"],["fundamentals","Audit fundamental"],["fundamentalHistory","Arsip fundamental"]] as const).map(([id,label]) =>
         <button key={id} type="button" className={tab === id ? "active" : ""} aria-pressed={tab === id}
           onClick={() => setTab(id)}>{label}</button>)}
     </div>
     {tab === "jobs" ? <AdminJobs refresh={refresh} />
       : tab === "journal" ? <AdminJournal refresh={refresh} />
+      : tab === "exits" ? <AdminExitValidation refresh={refresh} />
       : tab === "fundamentalHistory" ? <AdminFundamentalHistory refresh={refresh} />
       : tab === "fundamentals" ? <AdminFundamentals refresh={refresh} />
       : tab === "signals" || tab === "scores" ? <AdminValidation tab={tab} refresh={refresh} />

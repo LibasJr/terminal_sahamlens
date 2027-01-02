@@ -5,7 +5,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build && node bundle.mjs",
     "dev": "vite",
-    "test": "node --test engine.test.mjs rating.test.mjs evaluation.test.mjs validation.test.mjs limit.test.mjs paper.test.mjs signalMetrics.test.mjs sessionPlan.test.mjs"
+    "test": "node --test engine.test.mjs rating.test.mjs evaluation.test.mjs validation.test.mjs limit.test.mjs paper.test.mjs signalMetrics.test.mjs sessionPlan.test.mjs exitValidation.test.mjs"
   },
   "repository": {
     "type": "git",

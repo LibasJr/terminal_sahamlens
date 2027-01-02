@@ -1,5 +1,5 @@
 import { shortlist } from "./evaluation.ts";
-import { floorTick, sizeOrder } from "./limit.ts";
+import { floorTick, raisedAtrStop, sizeOrder } from "./limit.ts";
 import { riskLevels, day } from "./rating.ts";
 import type { Candle } from "./engine.ts";
 
@@ -91,10 +91,7 @@ export function advance(
           record(hit ? "Stop" : "H+5", price, pnl);
         } else {
           o.last = b.close;
-          o.stop = Math.max(
-            o.stop,
-            floorTick(b.close - a.width * riskLevels(history!)!.atr),
-          );
+          o.stop = raisedAtrStop(o.stop, b.close, riskLevels(history!)!.atr, a.width);
           keep.push(o);
         }
       }

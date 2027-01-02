@@ -10,6 +10,9 @@ export const floorTick = (p: number) => {
     p >= 5000 ? 25 : p >= 2000 ? 10 : p >= 500 ? 5 : p >= 200 ? 2 : 1;
   return Math.floor(p / tick) * tick;
 };
+export function raisedAtrStop(stop: number, close: number, atr: number, width: number) {
+  return Math.max(stop, floorTick(close - width * atr));
+}
 export function sizeOrder(
   capital: number,
   risk: number,
@@ -51,7 +54,7 @@ export function execute(
       reason = i && b.open < stop ? "Gap" : "Stop";
       break;
     }
-    stop = Math.max(stop, floorTick(b.close - width * b.atr));
+    stop = raisedAtrStop(stop, b.close, b.atr, width);
   }
   return { lots, marks, reason, limit };
 }

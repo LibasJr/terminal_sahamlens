@@ -61,7 +61,7 @@ export function period(base:Base,ordered:Ranked[],dates:string[],future:Candle[]
 
      const status=!result?'Data hilang':!events?'Belum audit':events.length?'Aksi korporasi':
        net!>=0?'Tidak rugi':gross!>=0?'Biaya':gross!<index?'Tertinggal IHSG':'Turun bersama pasar';
-     return {date:base.date,entry:next[0],end,rule,regime:base.regime,code,open,close,gross,net,returns,index,status,z,cmf,sector,
+     return {date:base.date,entry:next[0],end,rule,regime:base.regime,code,atr,open,close,gross,net,returns,index,status,z,cmf,sector,
        peers:peers.length,sectorExcess:mean(peers.map(p=>p.vs)),actions:events?.map(e=>e.join(':')).join('|')};
    });
    const missing=trades.some(t=>t.net===null);

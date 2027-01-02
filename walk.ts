@@ -19,18 +19,18 @@ export function exitTrade(path: (Candle | undefined)[], atr: number, stopATR: nu
   const entry = path[0]?.open;
   if (!entry || !(entry > 0) || !(atr > 0) || !Number.isFinite(atr)) return null;
   const stop = entry - stopATR*atr, target = entry + stopATR*2*atr;
-  const close = (price: number, reason: string) => ({reason,
+  const close = (price: number, reason: string, time: number) => ({reason,price,time,
     net:netTradeReturn(entry,price,costs)});
   for (const [i,b] of path.entries()) {
     if (!b || !(b.volume > 0 && b.low > 0 && b.low <= Math.min(b.open,b.close) &&
         b.high >= Math.max(b.open,b.close) && Number.isFinite(b.high))) return null;
     if (stopATR) {
-      if (b.open <= stop) return close(b.open,"stop");
-      if (b.open >= target) return close(target,"target");
-      if (b.low <= stop) return close(stop,"stop"); // conservative if both touched
-      if (b.high >= target) return close(target,"target");
+      if (b.open <= stop) return close(b.open,"stop",b.time);
+      if (b.open >= target) return close(target,"target",b.time);
+      if (b.low <= stop) return close(stop,"stop",b.time); // conservative if both touched
+      if (b.high >= target) return close(target,"target",b.time);
     }
-    if (i === horizon-1) return close(b.close,"time");
+    if (i === horizon-1) return close(b.close,"time",b.time);
   }
   return null;
 }

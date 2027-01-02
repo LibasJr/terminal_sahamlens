@@ -1,0 +1,261 @@
+import type { Candle } from "./engine.ts";
+import { archiveInputs, type ArchiveSource } from "./archive.ts";
+import { floorTick, raisedAtrStop } from "./limit.ts";
+import { day, riskLevels } from "./rating.ts";
+import { phase, type Groups } from "./research.ts";
+import { simulate } from "./ranking.ts";
+import { exitTrade, netTradeReturn, tradeCosts } from "./walk.ts";
+import type { Journal } from "./SessionPlanner";
+
+export const methods = [
+  "Tutup H+1",
+  "Tutup H+3",
+  "Tutup H+5",
+  "SL 1 ATR / TP 2 ATR",
+  "SL 2 ATR / TP 4 ATR",
+  "Trailing 1 ATR",
+] as const;
+type Exit = NonNullable<ReturnType<typeof exitTrade>>;
+
+export function compareExits(
+  path: (Candle | undefined)[],
+  atr: number,
+  atrAtClose: number[],
+  costs = tradeCosts,
+): Exit[] | null {
+  // Require the same full H+5 path even if an individual rule would exit sooner.
+  if (
+    path.length !== 5 ||
+    !exitTrade(path, atr, 0, 5, costs) ||
+    atrAtClose.length < 4 ||
+    !atrAtClose.slice(0, 4).every((n) => n > 0 && Number.isFinite(n))
+  )
+    return null;
+  const bars = path as Candle[];
+  const entry = bars[0].open;
+  let stop = Math.max(1, floorTick(entry - atr));
+  let trailing: Exit | undefined;
+  for (let i = 0; i < bars.length; i++) {
+    const bar = bars[i];
+    if (bar.low <= stop) {
+      const price = Math.min(stop, bar.open);
+      trailing = {
+        reason: "stop",
+        price,
+        time: bar.time,
+        net: netTradeReturn(entry, price, costs),
+      };
+      break;
+    }
+    if (i < 4) stop = raisedAtrStop(stop, bar.close, atrAtClose[i], 1);
+  }
+  const fixed = [1, 3, 5].map((h) =>
+    exitTrade(path.slice(0, h), atr, 0, h, costs)!,
+  );
+  return [
+    ...fixed,
+    exitTrade(path, atr, 1, 5, costs)!,
+    exitTrade(path, atr, 2, 5, costs)!,
+    trailing ?? fixed[2],
+  ];
+}
+
+type Position = {
+  code: string;
+  date: string;
+  entryDate: string;
+  entry: number;
+  costs: typeof tradeCosts;
+  exits: Exit[];
+};
+type Group = {
+  source: "archive" | "journal";
+  phase: string;
+  rule: string;
+  cash: number;
+  skipped: number;
+  splits: number;
+  unaudited: number;
+  rows: Position[];
+};
+type Paths = Map<string, { bars: Candle[]; dates: Map<string, number> }>;
+
+function track(
+  group: Group,
+  positions: Paths,
+  source: ArchiveSource,
+  code: string,
+  date: string,
+  dates: string[],
+  atr: number,
+  costs = tradeCosts,
+  frozen?: Journal["plans"][number],
+) {
+  const series = positions.get(code);
+  const eventList = source.actions?.[code];
+  if (
+    eventList?.some(
+      ([time, kind]) =>
+        kind === "splits" && day(time) >= dates[0] && day(time) <= dates[4],
+    )
+  ) {
+    group.splits++;
+    return;
+  }
+  const path = dates.map((t) => series?.bars[series.dates.get(t) ?? -1]);
+  const trail = dates.slice(0, 4).map((t) => {
+    const i = series?.dates.get(t);
+    return series && i !== undefined
+      ? (riskLevels(series.bars.slice(Math.max(0, i - 14), i + 1))?.atr ?? NaN)
+      : NaN;
+  });
+  const results = compareExits(path, atr, trail, costs);
+  if (!results || !path[0]) {
+    group.skipped++;
+    return;
+  }
+  if (frozen) {
+    const ref = series?.bars[series.dates.get(date) ?? -1];
+    const pick = frozen.plan.picks.find((p) => p.code === code);
+    const sameCloses = [1, 3, 5].every((h, i) => {
+      const stored = frozen.outcomes[code]?.[h];
+      return (
+        stored?.state === "done" &&
+        stored.entry_day === dates[0] &&
+        stored.exit_day === dates[h - 1] &&
+        stored.entry === path[0]?.open &&
+        stored.exit === path[h - 1]?.close &&
+        stored.net != null &&
+        Math.abs(stored.net - results[i].net) < 1e-8
+      );
+    });
+    if (
+      !ref ||
+      !pick ||
+      Math.abs(ref.close / pick.price - 1) > 1e-5 ||
+      !sameCloses
+    ) {
+      group.skipped++;
+      return;
+    }
+  }
+  if (!eventList) group.unaudited++;
+  group.rows.push({
+    code,
+    date,
+    entryDate: dates[0],
+    entry: path[0].open,
+    costs,
+    exits: results,
+  });
+}
+
+function summarize(g: Group) {
+  const { rows, ...counts } = g;
+  const count = rows.length;
+  const metrics = methods.map((method, n) => {
+    const exits = rows.map((row) => row.exits[n]);
+    const values = exits.map((exit) => exit.net);
+    const sum = values.reduce((a, b) => a + b, 0);
+    return {
+      method,
+      count,
+      mean: count ? sum / count : null,
+      win: count ? (100 * values.filter((x) => x > 0).length) / count : null,
+      worst: count ? Math.min(...values) : null,
+      versusH5: count
+        ? rows.reduce(
+            (total, row) => total + row.exits[n].net - row.exits[2].net,
+            0,
+          ) / count
+        : null,
+      stop: exits.filter((exit) => exit.reason === "stop").length,
+      target: exits.filter((exit) => exit.reason === "target").length,
+      time: exits.filter((exit) => exit.reason === "time").length,
+    };
+  });
+  const details = [...rows]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 25);
+  return { ...counts, count, metrics, details };
+}
+
+export function exitValidation(source: ArchiveSource, journal: Journal) {
+  const { ihsg, inputs, dates } = archiveInputs(source);
+  const history: Groups = [];
+  const last = day(ihsg.at(-1)!.time);
+  simulate(ihsg, inputs, last, {
+    groups: history,
+    actions: source.actions ?? {},
+    onlyDiagnostics: true,
+  });
+  const paths: Paths = new Map(
+    inputs.map((row) => [
+      row.code,
+      {
+        bars: row.daily,
+        dates: new Map(row.daily.map((bar, i) => [day(bar.time), i])),
+      },
+    ]),
+  );
+  const groups = new Map<string, Group>();
+  function bucket(source: Group["source"], phase: string, rule: string) {
+    const key = JSON.stringify([source, phase, rule]);
+    if (!groups.has(key))
+      groups.set(key, {
+        source,
+        phase,
+        rule,
+        cash: 0,
+        skipped: 0,
+        splits: 0,
+        unaudited: 0,
+        rows: [],
+      });
+    return groups.get(key)!;
+  }
+  for (const group of history) {
+    const sampled = bucket("archive", group.phase, group.rule);
+    if (!group.trades.length) {
+      sampled.cash++;
+      continue;
+    }
+    const i = dates.get(group.date)!;
+    const span = ihsg.slice(i + 1, i + 6).map((bar) => day(bar.time));
+    for (const trade of group.trades) {
+      track(sampled, paths, source, trade.code, group.date, span, trade.atr);
+    }
+  }
+  for (const record of journal.plans) {
+    const sampled = bucket("journal", phase(record.date), record.plan.rule);
+    if (!record.plan.picks.length) {
+      sampled.cash++;
+      continue;
+    }
+    const i = dates.get(record.date);
+    if (i === undefined || i + 5 >= ihsg.length) {
+      sampled.skipped += record.plan.picks.length;
+      continue;
+    }
+    const span = ihsg.slice(i + 1, i + 6).map((bar) => day(bar.time));
+    for (const pick of record.plan.picks) {
+      track(
+        sampled,
+        paths,
+        source,
+        pick.code,
+        record.date,
+        span,
+        pick.atr,
+        record.plan.costs,
+        record,
+      );
+    }
+  }
+  return {
+    first: day(ihsg[0].time),
+    last,
+    stocks: inputs.length,
+    samples: [...groups.values()].map(summarize),
+  };
+}
