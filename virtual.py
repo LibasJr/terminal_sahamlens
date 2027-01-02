@@ -381,15 +381,14 @@ def settle_manual(after=None):
 async def scheduler():
     global message
     cursor=''
-    attempted=None
     while True:
         try:
             dt=datetime.fromtimestamp(time.time()+WIB,timezone.utc)
-            if dt.weekday()<5 and dt.hour>=17 and attempted!=dt.date() and history.lock.acquire(False):
-                attempted=dt.date()
+            if dt.weekday()<5 and dt.hour>=history.AUTO_HOUR and history.auto_attempted!=dt.date() and history.lock.acquire(False):
+                history.auto_attempted=dt.date()
                 message="Sinkronisasi Yahoo"
                 try:
-                    await asyncio.to_thread(history.sync,["IHSG",*history.universe()],int(time.time()))
+                    await asyncio.to_thread(history.sync,["IHSG",*history.universe()],int(time.time()),"otomatis")
                 finally:
                     history.lock.release()
             if not history.lock.locked():

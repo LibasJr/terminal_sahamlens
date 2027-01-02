@@ -13,6 +13,7 @@ import asyncio, os
 from contextlib import asynccontextmanager
 from issuers import refresh
 import virtual
+import monitoring
 
 
 @asynccontextmanager
@@ -23,7 +24,9 @@ async def lifespan(app):
             await asyncio.to_thread(refresh)
     await asyncio.to_thread(refresh)
     virtual.init()
+    app.state.started_at = system_time.time()
     paper = asyncio.create_task(virtual.scheduler())
+    app.state.scheduler = paper
     task = asyncio.create_task(watch())
     try:
         yield
@@ -102,6 +105,7 @@ def health():
 from history import router as history_api
 app.include_router(virtual.router)
 app.include_router(history_api)
+app.include_router(monitoring.router)
 app.include_router(research_api)
 app.include_router(router)
 app.include_router(library)

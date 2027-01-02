@@ -5,6 +5,7 @@ import json
 import math
 import re
 import time
+from threading import Lock
 import urllib3
 pool = urllib3.PoolManager(maxsize=4, block=True, retries=False, timeout=7)
 from urllib.error import HTTPError
@@ -39,15 +40,49 @@ def normalize(result, now, multi=False):
     return [bars[t] for t in sorted(bars) if multi or (t + WIB)//86400 == (last + WIB)//86400]
 
 
+_yahoo_lock = Lock()
+_yahoo_activity = dict(requests=0, errors=0, last=None, last_success=None, last_error=None)
+
+
+def yahoo_activity():
+    with _yahoo_lock:
+        return _yahoo_activity.copy()
+
+
+def record_yahoo(start, error=None):
+    with _yahoo_lock:
+        checked = time.time()
+        sample = dict(at=checked, ms=round((time.monotonic()-start)*1000), error=error)
+        _yahoo_activity['requests'] += 1
+        _yahoo_activity['last'] = sample
+        if error:
+            _yahoo_activity['errors'] += 1
+            _yahoo_activity['last_error'] = sample
+        else:
+            _yahoo_activity['last_success'] = checked
+
+
 def request_chart(code, query):
+    start = time.monotonic()
     symbol = "%5EJKSE" if code == "IHSG" else code + ".JK"
     url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?{query}"
-    response = pool.request("GET", url, headers={"User-Agent":"Mozilla/5.0 SahamLens/0.6"})
-    if response.status != 200:
-        raise HTTPError(url, response.status, "Chart", {}, None)
-    result = json.loads(response.data)["chart"]["result"][0]
-    if result["meta"]["symbol"].upper() != ("^JKSE" if code == "IHSG" else symbol):
-        raise ValueError("Simbol berbeda")
+    try:
+        response = pool.request("GET", url, headers={"User-Agent":"Mozilla/5.0 SahamLens/0.6"})
+        if response.status != 200:
+            raise HTTPError(url, response.status, "Chart", {}, None)
+        result = json.loads(response.data)["chart"]["result"][0]
+        if result["meta"]["symbol"].upper() != ("^JKSE" if code == "IHSG" else symbol):
+            raise ValueError("Simbol berbeda")
+    except HTTPError as exc:
+        record_yahoo(start, f"HTTP {exc.code}")
+        raise
+    except (OSError, urllib3.exceptions.HTTPError):
+        record_yahoo(start, "Koneksi gagal")
+        raise
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        record_yahoo(start, "Respons tidak valid")
+        raise
+    record_yahoo(start)
     return result
 
 

@@ -1006,3 +1006,41 @@ nav button:last-child {
   main { min-width:0 }
 }
 
+
+.admin-monitor { display: grid; gap: 16px; }
+.admin-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+.admin-header h1, .admin-status h2 { margin: 0; }
+.admin-header p, .admin-monitor section p { color: #a2b8cb; margin: 6px 0; }
+.admin-snapshot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: #a2b8cb; font-size: 13px; }
+.admin-snapshot svg { color: #45d6b2; }
+.admin-snapshot span { margin-left: auto; }
+.admin-status, .admin-detail, .admin-links { display: grid; gap: 12px; }
+.admin-status { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.admin-detail { grid-template-columns: 1fr 1fr; }
+.admin-links { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.admin-monitor section { min-width: 0; padding: 17px; }
+.admin-status section { display: grid; align-content: start; gap: 7px; }
+.admin-status svg, .admin-links svg { color: #59cbff; flex-shrink: 0; }
+.admin-status h2 { font-size: 15px; }
+.admin-status strong { font-size: 17px; overflow-wrap: anywhere; }
+.admin-status p, .admin-monitor small { font-size: 12px; overflow-wrap: anywhere; }
+.admin-monitor small { background: none; border: 0; color: #9cb2c7; padding: 0; white-space: normal; }
+.admin-ok { color: #5ae6b6; }
+.admin-warn, .admin-alert { color: #ffd084; }
+.admin-alert { background: #342a19; padding: 12px 14px; border-radius: 6px; margin: 0; }
+.admin-detail h3 { margin: 18px 0 7px; font-size: 14px; }
+.admin-detail dl { margin: 0 0 8px; }
+.admin-detail dl div { display: flex; gap: 12px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.admin-detail dt { color: #a2b8cb; }
+.admin-detail dd { text-align: right; margin: 0; font-variant-numeric: tabular-nums; }
+.admin-detail progress { display: block; width: 100%; accent-color: #38c9f5; margin: 9px 0; }
+.admin-links button { display: flex; align-items: flex-start; text-align: left; gap: 10px; padding: 14px; }
+.admin-links span { flex: 1; }
+.admin-links small { display: block; margin-top: 6px; }
+@media (max-width: 1100px) { .admin-status { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 700px) {
+  .admin-detail, .admin-links { grid-template-columns: 1fr; }
+  .admin-monitor section { padding: 12px; }
+  .admin-snapshot span { margin-left: 0; }
+}
+nav .admin-nav { white-space: normal; text-align: left; line-height: 1.25; } nav .admin-nav svg { flex-shrink: 0; }

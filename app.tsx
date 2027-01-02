@@ -1,3 +1,4 @@
+import { AdminMonitoring } from "./AdminMonitoring";
 import {DemoTrade,type Levels} from "./DemoTrade"
 import {aggregate,frames,validSeries,cleanMarket} from "./frames"
 import {riskLevels} from "./rating"
@@ -7,7 +8,7 @@ import ArchivePanel from "./ArchivePanel";
 import HistoryPanel from "./HistoryPanel";
 import IssuerMaster from "./IssuerMaster";
 import {Evaluation} from "./EvaluationPanel"
-import { Newspaper, ChartColumn, Wallet } from "lucide-react";
+import { Newspaper, ChartColumn, Wallet, Gauge } from "lucide-react";
 import { useState as state, useRef, useEffect } from "react";
 import "./connectivity";
 import { createRoot } from "react-dom/client";
@@ -336,6 +337,8 @@ function Planner({
 import { DailyBrief, Fundamentals, dayOf, type Report } from "./Research.tsx";
 import { Library } from "./Library";
 function App() {
+  const localAdmin = location.protocol !== "file:" &&
+    ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
   const [guides,markers]=state<Levels&{code:string}>({code:""})
   const [history, records] = state<Market | null>(null),
     [origin, source] = state("CSV");
@@ -363,7 +366,13 @@ function App() {
   const [market, setMarket] = state<Market>({}),
     [showMenu, menu] = state(false),
     [page, go] = state(
-      location.search === "?virtual=1"?12:location.search === "?evaluasi=1"?11:location.search === "?report=1"
+      location.search === "?admin=1" && localAdmin
+        ? 13
+        : location.search === "?virtual=1"
+          ? 12
+          : location.search === "?evaluasi=1"
+            ? 11
+            : location.search === "?report=1"
         ? 10
         : location.search === "?scanner=1"
           ? 1
@@ -937,6 +946,9 @@ function App() {
             </button>
           );
         })}
+        {localAdmin && <button className={page === 13 ? "admin-nav active" : "admin-nav"} onClick={() => open(13)}>
+          <Gauge size={20} /> Admin &amp; Monitoring
+        </button>}
       </nav>
       <main>
         <div className="phase">
@@ -956,7 +968,7 @@ function App() {
             <button onClick={() => reload((v) => v + 1)}>Perbarui data</button>
           )}
         </div>
-        {page !== 12 && page !== 11 && page !== 10 && (page === 1 || full) && !local && (
+        {page !== 13 && page !== 12 && page !== 11 && page !== 10 && (page === 1 || full) && !local && (
           <section className="bar">
             <b>Pasar IDX</b>
             {full ? (
@@ -1009,7 +1021,7 @@ function App() {
           </section>
         )}
         {issue && !feed && <p>{issue}</p>}
-        {page !== 12 && page !== 11 && page !== 10 && feed && (
+        {page !== 13 && page !== 12 && page !== 11 && page !== 10 && feed && (
           <div className="notice">
             {issue ||
               (online
@@ -1063,7 +1075,7 @@ function App() {
             </table>
           </details>
         )}
-        {!s && page !==12 && page !==11 && page !== 5 && page !== 9 ? (
+        {!s && page !==13 && page !==12 && page !==11 && page !== 5 && page !== 9 ? (
           <section>
             <h2>
               {!feed || issue || (full && cursor === total)
@@ -1476,6 +1488,7 @@ function App() {
             }
           />
         )}
+        {page === 13 && localAdmin && <AdminMonitoring open={open} />}
         {page===12&&<DemoTrade chart={(code,levels)=><Plot data={[]} code={code} step={1440} levels={levels} />} />}
         {page===11&&<Evaluation/>}
         {page === 10 &&
@@ -1564,7 +1577,7 @@ function App() {
 
           </section>
         )}
-        {s && page !== 12 && page !== 11 && page !== 10 && (
+        {s && page !== 13 && page !== 12 && page !== 11 && page !== 10 && (
           <footer>
             {online
 

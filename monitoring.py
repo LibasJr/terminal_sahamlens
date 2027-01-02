@@ -1,0 +1,55 @@
+"""Local operator view of the terminal's actual runtime and market archive."""
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+import sqlite3
+import time
+
+from fastapi import APIRouter, HTTPException, Request
+
+import history
+import storage
+import virtual
+from feed import WIB, yahoo_activity
+
+router = APIRouter()
+WIB_ZONE = timezone(timedelta(seconds=WIB))
+
+
+def archive_status():
+    started = time.monotonic()
+    try:
+        with storage.connection() as db:
+            db.execute("BEGIN")
+            mode = db.execute("PRAGMA journal_mode").fetchone()[0]
+            session = db.execute("SELECT max(session) FROM daily_yahoo WHERE code='IHSG'").fetchone()[0]
+            count, bars, aligned = db.execute("""
+                SELECT count(*), coalesce(sum(bars),0), coalesce(sum(last=?),0)
+                FROM (SELECT count(*) AS bars, max(session) AS last FROM daily_yahoo
+                      WHERE code!='IHSG' GROUP BY code)
+            """, (session,)).fetchone()
+            checks = db.execute("SELECT stamp, note FROM daily_checks").fetchall()
+    except (sqlite3.Error, OSError):
+        return dict(ok=False), None
+    database = dict(ok=True, mode=mode, ms=round((time.monotonic()-started)*1000))
+    archive = dict(session=time.strftime('%Y-%m-%d', time.gmtime(session)) if session else None,
+                   stocks=count, bars=bars, aligned=aligned,
+                   last_checked=max((stamp for stamp, _ in checks), default=None),
+                   errors=dict(Counter(note for _, note in checks if note)))
+    return database, archive
+
+
+@router.get("/api/admin/monitoring")
+def snapshot(request: Request):
+    if virtual.public() or not virtual.trusted(request):
+        raise HTTPException(403, "Monitoring hanya tersedia di terminal lokal.")
+    database, archive = archive_status()
+    now = time.time()
+    started = request.app.state.started_at
+    active = not request.app.state.scheduler.done()
+    local_now = datetime.fromtimestamp(now, WIB_ZONE)
+    next_sync = history.next_auto_sync(local_now, history.auto_attempted)
+    return dict(as_of=now, server=dict(started_at=started, uptime=max(0, int(now-started))),
+                database=database, archive=archive, yahoo=yahoo_activity(),
+                schedule=dict(active=active, hour=history.AUTO_HOUR, interval=history.AUTO_INTERVAL,
+                              next_at=next_sync.timestamp() if active else None,
+                              running=history.lock.locked(), job=history.state.copy()))

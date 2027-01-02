@@ -4,7 +4,7 @@ from actions import init_actions
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError
 
 from fastapi import APIRouter, HTTPException, Request
@@ -17,6 +17,18 @@ router = APIRouter()
 lock = threading.Lock()
 state = dict(done=0, total=0, message="")
 DAY = 86400
+AUTO_HOUR = 17
+AUTO_INTERVAL = 60
+auto_attempted = None
+
+
+def next_auto_sync(now, attempted):
+    """First polling window, based on the weekday rule used by the scheduler."""
+    candidate = now.replace(hour=AUTO_HOUR, minute=0, second=0, microsecond=0)
+    while candidate.weekday() >= 5 or candidate.date() == attempted:
+        candidate = (candidate + timedelta(days=1))
+    return max(candidate, now)
+
 
 
 def init():
@@ -50,7 +62,19 @@ def fetch(code, last, now):
     return list(rows.values())
 
 
-def sync(codes, now):
+def sync(codes, now, source="manual"):
+    state.update(done=0, total=len(codes), message='Menyiapkan sinkronisasi',
+                 started_at=now, finished_at=None, source=source, failures=0)
+    try:
+        sync_archive(codes, now)
+    except Exception:
+        state['message'] = 'Pembaruan terhenti'
+        raise
+    finally:
+        state['finished_at'] = int(time.time())
+
+
+def sync_archive(codes, now):
     init()
     with connection() as db:
         latest = dict(db.execute('SELECT code,max(session) FROM daily_yahoo GROUP BY code'))
@@ -79,6 +103,7 @@ def sync(codes, now):
                     db.execute("UPDATE action_checks SET note='Perlu cek ulang' WHERE code=?", (code,))
                 db.execute('INSERT OR REPLACE INTO daily_checks VALUES(?,?,?)',(code,now,note))
             state['done'] += 1
+            state['failures'] += bool(note)
     state['message'] = 'Batas Yahoo tercapai' if stop.is_set() else 'Selesai'
 
 
