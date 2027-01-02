@@ -14,6 +14,8 @@ import data_audit
 import fundamental_archive
 import fundamental_sync
 import history
+import job_history
+import session_journal
 import issuers
 import research
 import storage
@@ -147,3 +149,17 @@ async def import_fundamental_history(request: Request):
         return await run_in_threadpool(fundamental_archive.store,rows)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
+
+
+@router.get("/api/admin/job-history")
+def job_runs(request: Request):
+    if virtual.public() or not virtual.trusted(request):
+        raise HTTPException(403, "Riwayat job hanya tersedia di terminal lokal.")
+    return {"rows":job_history.entries()}
+
+
+@router.get("/api/admin/signal-journal")
+def signal_journal(request: Request):
+    if virtual.public() or not virtual.trusted(request):
+        raise HTTPException(403, "Audit jurnal hanya tersedia di terminal lokal.")
+    return session_journal.read_plans(limit=90)

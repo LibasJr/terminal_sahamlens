@@ -12,6 +12,10 @@ export function sessionPlan(source: ArchiveSource) {
     base: ranking.base, eligible: ranking.eligible, scope: source.master,
     version: "mean-reversion-filter-v1", rule: selected.rule,
     costs: tradeCosts,
+    radar: ranking.lists.filter(group => !group.rule.startsWith("Dasar")).map(group => ({
+      rule: group.rule,
+      picks: group.picks.map(({code,tech,vs,price,z,ratio}) => ({code,tech,vs,price,z,ratio})),
+    })),
     reason: regime === "Bearish" ? "IHSG bearish. Filter pasar menahan rencana."
       : selected.picks.length < 5 ? "Kurang dari lima kandidat memenuhi syarat."
       : "Lima kandidat lolos filter dan diurutkan berdasarkan skor teknikal.",

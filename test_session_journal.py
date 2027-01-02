@@ -65,3 +65,18 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(updated[1],outcomes[1])
         self.assertEqual(updated[3]["state"],"done")
         self.assertEqual(updated[5]["state"],"done")
+
+    def test_radar_refresh_preserves_the_original_plan(self):
+        stamps = self.seed_market(START)
+        source = {"index":[[stamps[-1],100,101,99,100,5]],"series":{}}
+        calculated = dict(base={"date":"2027-01-08"},eligible=4,scope=4,radar=[])
+        with patch("session_journal.issuers.latest", return_value=(None,None,None,{"AAAA":{}})), \
+             patch("session_journal.history.lab_snapshot") as archive, \
+             patch("session_journal.calculate", side_effect=lambda _:{**calculated}):
+            archive.return_value.body = json.dumps(source).encode()
+            self.assertEqual(journal.publish(stamps[-1]+DAY),(1,1))
+            with storage.connection() as db:
+                db.execute("DELETE FROM session_radar")
+            self.assertEqual(journal.publish(stamps[-1]+DAY),(0,1))
+        self.assertEqual(journal.daily_radar()["radar"]["base"],calculated["base"])
+        self.assertEqual(len(journal.plans()["plans"]),2)

@@ -63,15 +63,22 @@ def fetch(code, last, now):
 
 
 def sync(codes, now, source="manual"):
+    from job_history import start as start_run, finish
+    job_id = start_run("prices",source)
     state.update(done=0, total=len(codes), message='Menyiapkan sinkronisasi',
                  started_at=now, finished_at=None, source=source, failures=0)
+    outcome = "done"
     try:
         sync_archive(codes, now)
+        if state["failures"]:
+            outcome = "partial"
     except Exception:
+        outcome = "failed"
         state['message'] = 'Pembaruan terhenti'
         raise
     finally:
         state['finished_at'] = int(time.time())
+        finish(job_id,outcome,state["message"],processed=state["done"],failed=state["failures"])
 
 
 def sync_archive(codes, now):

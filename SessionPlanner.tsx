@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import type { sessionPlan } from "./sessionPlan";
 
-type Outcome = {
+export type Outcome = {
   state: "done" | "missing" | "late" | "changed";
   entry_day: string; exit_day: string; net?: number; entry?: number; exit?: number;
 };
-type Record = {
+export type PlanRecord = {
   date: string; published: number; plan: ReturnType<typeof sessionPlan>;
   outcomes: { [code: string]: { [h: number]: Outcome } };
 };
-type Journal = { status: string; plans: Record[] };
+export type Journal = { status: string; plans: PlanRecord[] };
 const number = new Intl.NumberFormat("id-ID", {maximumFractionDigits:2}).format;
 const wib = new Intl.DateTimeFormat("id-ID", {
   dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Jakarta",

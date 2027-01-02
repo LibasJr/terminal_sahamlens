@@ -1,3 +1,4 @@
+import { DailyRadar } from "./AdminJournal";
 import { SessionPlanner } from "./SessionPlanner";
 import { AdminMonitoring } from "./AdminMonitoring";
 import {DemoTrade,type Levels} from "./DemoTrade"
@@ -9,7 +10,7 @@ import ArchivePanel from "./ArchivePanel";
 import HistoryPanel from "./HistoryPanel";
 import IssuerMaster from "./IssuerMaster";
 import {Evaluation} from "./EvaluationPanel"
-import { Newspaper, ChartColumn, Wallet, Gauge } from "lucide-react";
+import { Newspaper, ChartColumn, Wallet, Gauge, Radar } from "lucide-react";
 import { useState as state, useRef, useEffect } from "react";
 import "./connectivity";
 import { createRoot } from "react-dom/client";
@@ -385,7 +386,7 @@ function App() {
   const [market, setMarket] = state<Market>({}),
     [showMenu, menu] = state(false),
     [page, go] = state(
-      location.search === "?admin=1" && localAdmin
+      location.search === "?radar=1" ? 14 : location.search === "?admin=1" && localAdmin
         ? 13
         : location.search === "?virtual=1"
           ? 12
@@ -965,6 +966,9 @@ function App() {
             </button>
           );
         })}
+        {!local && <button className={page === 14 ? "active" : ""} onClick={() => open(14)}>
+          <Radar size={20} /> Radar Harian
+        </button>}
         {localAdmin && <button className={page === 13 ? "admin-nav active" : "admin-nav"} onClick={() => open(13)}>
           <Gauge size={20} /> Admin &amp; Monitoring
         </button>}
@@ -987,7 +991,7 @@ function App() {
             <button onClick={() => reload((v) => v + 1)}>Perbarui data</button>
           )}
         </div>
-        {page !== 13 && page !== 12 && page !== 11 && page !== 10 && (page === 1 || full) && !local && (
+        {page !== 14 && page !== 13 && page !== 12 && page !== 11 && page !== 10 && (page === 1 || full) && !local && (
           <section className="bar">
             <b>Pasar IDX</b>
             {full ? (
@@ -1040,7 +1044,7 @@ function App() {
           </section>
         )}
         {issue && !feed && <p>{issue}</p>}
-        {page !== 13 && page !== 12 && page !== 11 && page !== 10 && feed && (
+        {page !== 14 && page !== 13 && page !== 12 && page !== 11 && page !== 10 && feed && (
           <div className="notice">
             {issue ||
               (online
@@ -1094,7 +1098,7 @@ function App() {
             </table>
           </details>
         )}
-        {!s && page !==13 && page !==12 && page !==11 && page !== 5 && page !== 9 ? (
+        {!s && page !==14 && page !==13 && page !==12 && page !==11 && page !== 5 && page !== 9 ? (
           <section>
             <h2>
               {!feed || issue || (full && cursor === total)
@@ -1508,6 +1512,7 @@ function App() {
           />
         )}
         {page === 13 && localAdmin && <AdminMonitoring open={open} />}
+        {page === 14 && !local && <DailyRadar open={open} />}
         {page===12&&<DemoTrade chart={(code,levels)=><Plot data={[]} code={code} step={1440} levels={levels} />} />}
         {page===11&&<Evaluation/>}
         {page === 10 && !local && <SessionPlanner />}
@@ -1597,7 +1602,7 @@ function App() {
 
           </section>
         )}
-        {s && page !== 13 && page !== 12 && page !== 11 && page !== 10 && (
+        {s && page !== 14 && page !== 13 && page !== 12 && page !== 11 && page !== 10 && (
           <footer>
             {online
 

@@ -41,6 +41,7 @@ def inbox():
 
 
 def sync_inbox():
+    imported = failed = 0
     paths = sorted(inbox().glob("*.csv"))
     legacy = os.getenv("LENS_LEGACY_FUNDAMENTAL_CSV")
     if legacy:
@@ -70,9 +71,13 @@ def sync_inbox():
             note = "Master emiten belum tersedia"
         except ValueError as error:
             note = str(error)
+        imported += added
+        failed += bool(note)
         with storage.connection() as db:
             db.execute("INSERT OR REPLACE INTO fundamental_inbox VALUES(?,?,?,?,?)",
                        (str(path),digest,int(time.time()),added,note))
+
+    return imported, failed
 
 
 def claim(now):
@@ -100,15 +105,18 @@ def persist(code, now, rows, note):
             (code,now,now+(FRESH if rows else RETRY),now if rows else None,payload,note))
 
 
-def run_once():
+def run_once(source="server"):
     now = int(time.time())
     if not claim(now):
         return
-    checked = 0
+    from job_history import start, finish
+    job_id = start("fundamentals",source)
+    checked = failed = imported = rejected = 0
+    outcome = "done"
     wait = INTERVAL
     note = "Selesai"
     try:
-        sync_inbox()
+        imported, rejected = sync_inbox()
         for code in due_codes(now):
             try:
                 rows = research.annual(code, strict=True)
@@ -116,6 +124,7 @@ def run_once():
             except HTTPException as error:
                 if error.status_code == 429:
                     note = "Yahoo membatasi permintaan, jeda 2 jam"
+                    outcome = "partial"
                     wait = 2 * 3600
                     break
                 rows,issue = [], "Respons Yahoo gagal"
@@ -123,7 +132,13 @@ def run_once():
                 rows,issue = [], "Laporan belum bisa dibaca"
             persist(code, int(time.time()), rows, issue)
             checked += 1
+            failed += bool(issue)
+        if failed or rejected:
+            outcome = "partial"
+            if note == "Selesai":
+                note = f"Selesai dengan catatan: {failed} emiten dan {rejected} berkas bermasalah."
     except Exception:
+        outcome = "failed"
         note = "Sinkronisasi terhenti, periksa log server"
         raise
     finally:
@@ -131,6 +146,7 @@ def run_once():
             db.execute("UPDATE fundamental_job SET finished=?,next_at=?,note=?,checked=? WHERE id=1 AND started=?",
                        (int(time.time()),max(now+wait,int(time.time())),note,checked,now))
 
+        finish(job_id,outcome,note,processed=checked,failed=failed,imported=imported)
     return True
 
 
@@ -166,5 +182,5 @@ async def scheduler():
 
 
 if __name__ == "__main__":
-    if run_once():
+    if run_once("cron"):
         print(json.dumps(status(),ensure_ascii=False))

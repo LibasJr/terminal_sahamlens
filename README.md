@@ -1,5 +1,13 @@
 # SahamLens 0.19
 
+## Riwayat Job, Audit Jurnal, dan Radar Harian
+
+**Admin & Monitoring → Riwayat Job** menampilkan putaran aktual sinkron harga dan fundamental serta pembaruan jurnal dan radar yang menghasilkan perubahan. Riwayat disimpan di SQLite sejak fitur diaktifkan. Putaran jurnal tanpa perubahan tidak menambah baris. Penghitung untuk harga dan fundamental memakai simbol yang diproses. Penghitung jurnal memakai hasil horizon yang diperbarui.
+
+**Audit Jurnal Sinyal** memakai rencana asli dari Riset Harian. Filter tersedia per sesi acuan, kode, status dan H+1/H+3/H+5. Neto memakai biaya yang tersimpan saat rencana diterbitkan. Rencana kas dan hasil yang menunggu data tetap tampil.
+
+**Radar Harian** memakai aturan Pullback, Breakout dan Mean Reversion yang sudah ada. Radar membekukan daftar dari arsip penutupan berdasarkan sesi IHSG, dan mendukung tampilan dengan filter pasar atau riset tanpa filter. Scanner tersedia melalui pintasan Admin dan Radar.
+
 ## Rencana Sesi dan jurnal validasi
 
 Buka **Riset Harian** untuk melihat rencana otomatis dari penutupan Yahoo di SQLite. Server memeriksa arsip setiap dua menit dengan Node.js 24. Setelah minimal 70% master emiten selaras dengan sesi IHSG, terminal menyimpan satu rencana per penutupan. Rencana memakai daftar Mean reversion + filter yang sama dengan evaluasi terminal. Pasar bearish atau kandidat kurang dari lima tercatat sebagai kas. Daftar rencana menampilkan 30 penutupan terakhir dan mempertahankan versi formula, biaya, waktu terbit, serta kandidat asli.

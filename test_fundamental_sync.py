@@ -58,3 +58,17 @@ class FundamentalSyncTests(unittest.TestCase):
         self.assertEqual(len(archive.versions()),1)
         self.assertEqual(sync.status()["files"][0]["added"],1)
         self.assertEqual(path.read_text("utf-8"),content)
+
+    def test_job_history_records_only_claimed_runs_and_counts_errors(self):
+        import job_history
+        def annual(code, **kwargs):
+            if code=="AAAA":
+                return [{"end":"2024-12-31","currency":"IDR","NetIncome":5}]
+            return []
+        with patch("research.annual", side_effect=annual):
+            sync.run_once("cron")
+            sync.run_once("server")
+        run, = job_history.entries()
+        self.assertEqual((run["job"],run["source"],run["status"]),("fundamentals","cron","partial"))
+        self.assertEqual((run["processed"],run["failed"],run["imported"]),(2,1,0))
+        self.assertGreaterEqual(run["finished"],run["started"])
