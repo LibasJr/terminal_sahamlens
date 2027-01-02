@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { methods, type exitValidation } from "./exitValidation";
+import { ATR_LIMIT, filterLabel } from "./entryFilter";
 import { initialAtrStop } from "./limit";
+import { day } from "./rating";
 import { tradeCosts } from "./walk";
 
 type Report = ReturnType<typeof exitValidation>;
@@ -72,7 +74,7 @@ export function AdminExitValidation({ refresh }: { refresh: number }) {
         : "Jurnal hanya menghitung posisi yang sudah selesai di H+1, H+3 dan H+5 serta cocok dengan harga yang tercatat."}</p>
       {sample && <p>
         {fmt(sample.count)} posisi diuji · {fmt(sample.cash)} periode tanpa posisi · {fmt(sample.skipped)} posisi dengan data kurang atau berubah
-        {" · "}{fmt(sample.splits)} posisi dikeluarkan karena perubahan jumlah saham (split) · {fmt(sample.unaudited)} posisi tanpa riwayat aksi korporasi
+        {" · "}{fmt(sample.splits)} posisi dikeluarkan karena perubahan jumlah saham (split) · {fmt(sample.unaudited)} posisi tanpa audit cakupan Yahoo
       </p>}
       {sample?.count ? <>
         <div className="admin-table" tabIndex={0} role="region" aria-label="Tabel validasi TP/SL">
@@ -87,6 +89,36 @@ export function AdminExitValidation({ refresh }: { refresh: number }) {
           </table>
         </div>
         {source === "archive" && <small>Drawdown historis memakai nilai portofolio pada penutupan harian dengan bobot 20% per posisi. Slot tanpa data pembanding dihitung sebagai kas.</small>}
+        {sample.filters && <section>
+          <h3>Trailing 1 ATR · Dampak filter risiko</h3>
+          <p>Batas ATR {ATR_LIMIT}% dari harga tutup saat sinyal. Filter aksi korporasi membaca split, ex-dividen dan HMETD dalam jendela ATR 14 sesi, serta aksi pada hari masuk jika jadwal sudah diumumkan. Arsip HMETD masih parsial.</p>
+          <div className="admin-table" tabIndex={0} role="region" aria-label="Perbandingan filter trailing 1 ATR">
+            <table>
+              <thead><tr>{["Filter", "Posisi masuk", "Tersaring", "Rata-rata neto per posisi", "Neto portofolio", "Drawdown harian"].map(label =>
+                <th key={label} scope="col">{label}</th>)}</tr></thead>
+              <tbody>{sample.filters.variants.map(row => <tr key={row.name}>
+                <td>{row.name}</td><td>{fmt(row.taken)}</td><td>{fmt(row.skipped)}</td><td>{pct(row.mean)}</td>
+                <td>{pct(row.net)}</td><td>{pct(row.drawdown)}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          <small>Posisi tersaring tetap di kas dengan bobot awal 20%. Seluruh variasi memakai kandidat, biaya dan aturan keluar yang sama.</small>
+          {!!sample.filters.excluded.length && <details>
+            <summary>Audit posisi yang tersaring</summary>
+            <div className="admin-table" tabIndex={0} role="region" aria-label="Posisi yang tersaring">
+              <table>
+                <thead><tr>{["Tanggal sinyal", "Saham", "ATR / harga", "Alasan", "Tanggal aksi", "Neto tanpa filter"].map(label =>
+                  <th key={label} scope="col">{label}</th>)}</tr></thead>
+                <tbody>{sample.filters.excluded.map(row => <tr key={row.date + row.code}>
+                  <td>{row.date}</td><td>{row.code}</td><td>{pct(row.atrPct)}</td><td>{filterLabel(row)}</td>
+                  <td>{row.action?.source ? <a href={row.action.source} target="_blank" rel="noreferrer">{day(row.action.date)}</a>
+                    : row.action ? day(row.action.date) : "—"}</td>
+                  <td>{pct(row.net)}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+          </details>}
+        </section>}
         {worst && <details>
           <summary>Telusuri hasil trailing terburuk · {worst.code} · {pct(worst.exits[5].net)}</summary>
           <p>Masuk {worst.entryDate} di Rp{fmt(worst.entry)} · keluar {new Date(worst.exits[5].time * 1000).toISOString().slice(0, 10)} di Rp{fmt(worst.exits[5].price)}

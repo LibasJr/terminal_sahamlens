@@ -5,9 +5,11 @@ import {summarize,type Actions,type Groups} from './research.ts';
 import {simulate} from './ranking.ts';
 import {day} from './rating.ts';
 import {metrics} from './walk.ts';
+import type {EntryAction} from './entryFilter.ts';
 type Rows=number[][];
 export type ArchiveSource = {
   actions?: Actions;
+  entryActions?: Record<string,EntryAction[]>;
   index: Rows;
   series: Record<string,Rows>;
   boards: Record<string,string>;

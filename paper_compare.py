@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import subprocess
 
+from actions import entry_actions
 from storage import connection
 
 START = 1798761600
@@ -51,7 +52,7 @@ def update(cutoff):
         if pending:
             codes.update(p["code"] for p in pending["positions"])
         window = min(calendar[0], pending["entryDate"] if pending else calendar[0])
-        series, splits = {}, {}
+        series = {}
         for code in codes:
             series[code] = [dict(zip(("time", "open", "high", "low", "close", "volume"), bar))
                             for bar in db.execute("""SELECT session,open,high,low,close,volume
@@ -60,14 +61,13 @@ def update(cutoff):
                                 SELECT session FROM daily_yahoo WHERE code=? AND session<?
                                 ORDER BY session DESC LIMIT 15)) ORDER BY session""",
                                                   (code, cutoff, window, code, window))]
-            actions = db.execute("""SELECT events FROM action_checks WHERE code=?
-                                    AND note IN ('', 'Perlu cek ulang')""", (code,)).fetchone()
-            if actions:
-                splits[code] = [date for date, kind, _ in json.loads(actions[0]) if kind == "splits"]
+        events = entry_actions(db, codes)
+        splits = {code: [action["date"] for action in rows if action["kind"] == "splits"]
+                  for code, rows in events.items()}
 
     result = subprocess.run(
         ["node", "run-paper-exit.mjs"], cwd=Path(__file__).parent,
-        input=json.dumps(dict(state=state, calendar=calendar, plans=plans, series=series, splits=splits),
+        input=json.dumps(dict(state=state, calendar=calendar, plans=plans, series=series, splits=splits, actions=events),
                          allow_nan=False), encoding="utf-8", capture_output=True, timeout=60, check=True)
     payload = json.loads(result.stdout)
     serialized = json.dumps(payload, allow_nan=False)

@@ -1,6 +1,6 @@
 """Daily Yahoo history, independent of the minute archive."""
 import json
-from actions import init_actions
+from actions import entry_actions, init_actions, yahoo_entry_events
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -41,12 +41,12 @@ def init():
           code TEXT PRIMARY KEY, stamp INTEGER, note TEXT)""")
 
 
-def fetch(code, last, now):
+def fetch(code, last, now, events=None):
     # WIB wall-clock midnight. Exclude today's candle until 16:25 WIB.
     end = ((now + WIB - (16*3600 + 25*60)) // DAY + 1)*DAY
     start = last - 7*DAY if last else end - 730*DAY
     def query(first):
-        return request_chart(code, f"period1={first-WIB}&period2={end-WIB}&interval=1d&events=splits")
+        return request_chart(code, f"period1={first-WIB}&period2={end-WIB}&interval=1d&events=div%2Csplits")
     chart = query(start)
     if last and (chart.get("events") or {}).get("splits"):
         with connection() as db:
@@ -59,6 +59,9 @@ def fetch(code, last, now):
             rows[day] = (code,day,b['open'],b['high'],b['low'],b['close'],b['volume'])
     if not rows or (last and max(rows)<last):
         raise ValueError('no recent candle')
+    if events is not None and code != "IHSG":
+        events.extend((code, session, kind, now)
+                      for session, kind in yahoo_entry_events(chart, start, end))
     return list(rows.values())
 
 
@@ -88,26 +91,28 @@ def sync_archive(codes, now):
     stop = threading.Event()
     def load(code):
         if stop.is_set():
-            return code, [], 'Batas Yahoo'
+            return code, [], [], 'Batas Yahoo'
         try:
-            return code, fetch(code,latest.get(code),now), ''
+            events = []
+            return code, fetch(code,latest.get(code),now,events), events, ''
         except HTTPError as exc:
             if exc.code == 429:
                 stop.set()
-            return code, [], f'HTTP {exc.code}'
+            return code, [], [], f'HTTP {exc.code}'
         except (TransportError,OSError):
-            return code, [], 'Jaringan'
+            return code, [], [], 'Jaringan'
         except (TypeError,ValueError,KeyError,IndexError,OverflowError):
-            return code, [], 'Data tidak valid atau kosong'
+            return code, [], [], 'Data tidak valid atau kosong'
     state.update(done=0,total=len(codes),message='Mengunduh')
     with ThreadPoolExecutor(max_workers=4) as workers:
-        for code, rows, note in workers.map(load,codes):
+        for code, rows, events, note in workers.map(load,codes):
             with connection() as db:
                 db.executemany("""INSERT INTO daily_yahoo VALUES(?,?,?,?,?,?,?)
                   ON CONFLICT(code,session) DO UPDATE SET open=excluded.open,high=excluded.high,
                   low=excluded.low,close=excluded.close,volume=excluded.volume""",rows)
                 if rows:
                     db.execute("UPDATE action_checks SET note='Perlu cek ulang' WHERE code=?", (code,))
+                db.executemany("INSERT OR IGNORE INTO yahoo_entry_actions VALUES(?,?,?,?)", events)
                 db.execute('INSERT OR REPLACE INTO daily_checks VALUES(?,?,?)',(code,now,note))
             state['done'] += 1
             state['failures'] += bool(note)
@@ -168,10 +173,11 @@ def lab_snapshot():
         actions = {code: json.loads(events) for code, first, last, events in db.execute(
             "SELECT code, first, last, events FROM action_checks WHERE note='' ")
             if code in series and series[code][0][0] == first and series[code][-1][0] == last}
+        entry_events = entry_actions(db, series, retrospective=True)
     index = series.pop('IHSG', [])
     if len(index) < 26 or not series:
         raise HTTPException(422, 'Riwayat saham atau IHSG belum cukup. Perbarui riwayat.')
-    return JSONResponse(dict(index=index, actions=actions, series=series, master=len(master), boards={k:v.get("board") for k,v in master.items()}),
+    return JSONResponse(dict(index=index, actions=actions, entryActions=entry_events, series=series, master=len(master), boards={k:v.get("board") for k,v in master.items()}),
                         headers={'Cache-Control':'no-store'})
 
 

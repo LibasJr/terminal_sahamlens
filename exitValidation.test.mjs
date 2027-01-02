@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compareExits, exitValidation } from "./exitValidation.ts";
+import { ATR_LIMIT, entryFilter } from "./entryFilter.ts";
 import { day } from "./rating.ts";
 import { sessionOutcome } from "./sessionPlan.ts";
 
@@ -10,6 +11,21 @@ const path = [
   bar(3, 106, 110, 101, 108), bar(4, 108, 109, 104, 104), bar(5, 104, 111, 100, 109),
 ];
 const atrs = [5, 5, 5, 5];
+
+test("filter caps ATR relative to signal close and only uses timely corporate action evidence", () => {
+  const session = 1800000000;
+  const entry = session + 86400;
+  const filing = { date: entry, knownAt: entry + 3600, kind: "rights" };
+  assert.equal(entryFilter(session, entry, 100, ATR_LIMIT, session - 4).highAtr, false);
+  assert.equal(entryFilter(session, entry, 100, ATR_LIMIT + 0.01, session - 4).highAtr, true);
+  assert.equal(entryFilter(session, entry, 100, 4, session - 4, [filing]).action, filing);
+  assert.equal(entryFilter(session, entry, 100, 4, session - 4,
+    [{ ...filing, knownAt: entry + 7200 }]).action, undefined);
+  assert.equal(entryFilter(session, entry, 100, 4, session - 4,
+    [{ ...filing, knownAt: undefined }]).action, undefined);
+  assert.equal(entryFilter(session, entry, 100, 4, session - 4,
+    [{ ...filing, date: session - 5 }]).action, undefined);
+});
 
 test("every exit compares the same entry and includes fees and slippage", () => {
   const results = compareExits(path, 5, atrs, { buyFee: 0.005, sellFee: 0.004, slippage: 0.002 });

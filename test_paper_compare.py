@@ -33,10 +33,10 @@ class PaperComparisonTest(unittest.TestCase):
             ("AAAA", DATES[5], 95, 97, 88, 90, 1000),
         ]
 
-    def seed(self, published=SIGNAL, omit=None):
+    def seed(self, published=SIGNAL, omit=None, atr=5):
         with storage.connection() as db:
             session_journal.init(db)
-            plan = dict(picks=[dict(code="AAAA", price=100, atr=5)], costs=COSTS)
+            plan = dict(picks=[dict(code="AAAA", price=100, atr=atr)], costs=COSTS)
             db.execute("INSERT INTO session_plans VALUES(?,?,?)", (SIGNAL, published, json.dumps(plan)))
             db.executemany("INSERT INTO daily_yahoo VALUES(?,?,?,?,?,?,?)",
                            [("IHSG", t, 100, 102, 98, 100, 1000) for t in DATES])
@@ -94,3 +94,19 @@ class PaperComparisonTest(unittest.TestCase):
         report = self.read()
         self.assertEqual(report["state"]["last"], ENTRY)
         self.assertIn("Harga acuan", report["blocked"]["reason"])
+
+    def test_filtered_position_leaves_its_lot_budget_in_cash(self):
+        self.seed(atr=20)
+        with storage.connection() as db:
+            db.execute("INSERT INTO yahoo_entry_actions VALUES(?,?,?,?)",
+                       ("AAAA", SIGNAL, "dividends", SIGNAL + 36000))
+        self.assertEqual(paper_compare.update(DATES[-1]), 5)
+        report = self.read()["state"]
+        gate = report["trailingFilter"]
+        self.assertEqual(gate["offered"], 1)
+        rejected, = gate["rejected"]
+        self.assertEqual((rejected["atrPct"], rejected["action"]["kind"]), (20, "dividends"))
+        self.assertEqual(gate["account"]["equity"], 100_000_000)
+        self.assertEqual(gate["account"]["drawdown"], 0)
+        self.assertLess(report["trailing"]["equity"], 100_000_000)
+        self.assertLess(gate["baselineDrawdown"], 0)

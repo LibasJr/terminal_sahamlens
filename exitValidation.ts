@@ -5,6 +5,7 @@ import { day, riskLevels } from "./rating.ts";
 import { phase, type Groups } from "./research.ts";
 import { simulate } from "./ranking.ts";
 import { exitTrade, netTradeReturn, tradeCosts } from "./walk.ts";
+import { entryFilter, type EntryAction } from "./entryFilter.ts";
 import type { Journal } from "./SessionPlanner";
 
 export const methods = [
@@ -67,6 +68,7 @@ type Position = {
   entryDate: string;
   entry: number;
   atr: number;
+  filter: ReturnType<typeof entryFilter>;
   low: number;
   marks: { time: number; net: number }[];
   costs: typeof tradeCosts;
@@ -97,10 +99,18 @@ function track(
 ) {
   const series = positions.get(code);
   const eventList = source.actions?.[code];
+  const actions =
+    source.entryActions?.[code] ??
+    eventList?.map(([time, kind]) => ({
+      date: time,
+      kind: kind as EntryAction["kind"],
+    }));
   if (
-    eventList?.some(
-      ([time, kind]) =>
-        kind === "splits" && day(time) >= dates[0] && day(time) <= dates[4],
+    actions?.some(
+      (event) =>
+        event.kind === "splits" &&
+        day(event.date) >= dates[0] &&
+        day(event.date) <= dates[4],
     )
   ) {
     group.splits++;
@@ -114,7 +124,8 @@ function track(
       : NaN;
   });
   const results = compareExits(path, atr, trail, costs);
-  if (!results || !path[0]) {
+  const signalIndex = series?.dates.get(date);
+  if (!results || !path[0] || !series || signalIndex === undefined) {
     group.skipped++;
     return;
   }
@@ -144,12 +155,21 @@ function track(
     }
   }
   if (!eventList) group.unaudited++;
+  const signal = series.bars[signalIndex];
   group.rows.push({
     code,
     date,
     entryDate: dates[0],
     entry: path[0].open,
     atr,
+    filter: entryFilter(
+      signal.time,
+      path[0].time,
+      signal.close,
+      atr,
+      series.bars[Math.max(0, signalIndex - 13)].time,
+      actions,
+    ),
     low: Math.min(...path.map((bar) => bar!.low)),
     marks: path.map((bar) => ({
       time: bar!.time,
@@ -160,7 +180,7 @@ function track(
   });
 }
 
-function archiveDrawdown(baskets: Position[][], method: number) {
+function archiveEquity(baskets: Position[][], method: number) {
   let equity = 1,
     peak = 1,
     drawdown = 0;
@@ -178,7 +198,46 @@ function archiveDrawdown(baskets: Position[][], method: number) {
       drawdown = Math.min(drawdown, 100 * (equity / peak - 1));
     }
   }
-  return drawdown;
+  return { drawdown, net: 100 * (equity - 1) };
+}
+
+function compareFilters(baskets: Position[][], rows: Position[]) {
+  const trail = methods.length - 1;
+  const modes = [
+    { name: "Tanpa filter risiko", pass: () => true },
+    { name: "Aksi korporasi saja", pass: (p: Position) => !p.filter.action },
+    { name: "Batas ATR saja", pass: (p: Position) => !p.filter.highAtr },
+    {
+      name: "Aksi korporasi + batas ATR",
+      pass: (p: Position) => !p.filter.action && !p.filter.highAtr,
+    },
+  ];
+  const variants = modes.map(({ name, pass }) => {
+    const taken = rows.filter(pass);
+    return {
+      name,
+      taken: taken.length,
+      skipped: rows.length - taken.length,
+      mean: taken.length
+        ? taken.reduce((sum, p) => sum + p.exits[trail].net, 0) / taken.length
+        : null,
+      ...archiveEquity(
+        baskets.map((basket) => basket.filter(pass)),
+        trail,
+      ),
+    };
+  });
+  const excluded = rows
+    .filter((p) => !modes[3].pass(p))
+    .sort((a, b) => a.exits[trail].net - b.exits[trail].net)
+    .slice(0, 25)
+    .map((p) => ({
+      code: p.code,
+      date: p.date,
+      net: p.exits[trail].net,
+      ...p.filter,
+    }));
+  return { variants, excluded };
 }
 
 function summarize(g: Group) {
@@ -202,7 +261,9 @@ function summarize(g: Group) {
       win: count ? (100 * values.filter((x) => x > 0).length) / count : null,
       worst: count ? Math.min(...values) : null,
       drawdown:
-        count && g.source === "archive" ? archiveDrawdown(baskets, n) : null,
+        count && g.source === "archive"
+          ? archiveEquity(baskets, n).drawdown
+          : null,
       versusH5: count
         ? rows.reduce(
             (total, row) => total + row.exits[n].net - row.exits[2].net,
@@ -220,7 +281,9 @@ function summarize(g: Group) {
   const worst = metrics.map(
     ({ worst }, i) => rows.find((row) => row.exits[i].net === worst) ?? null,
   );
-  return { ...counts, count, metrics, details, worst };
+  const filters =
+    count && g.source === "archive" ? compareFilters(baskets, rows) : null;
+  return { ...counts, count, metrics, details, worst, filters };
 }
 
 export function exitValidation(source: ArchiveSource, journal: Journal) {

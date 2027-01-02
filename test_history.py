@@ -2,6 +2,7 @@ import tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 import history as h
+from actions import entry_actions
 import storage
 
 D = 1798588800  # Wednesday, 30 Dec 2026, WIB wall clock
@@ -41,6 +42,17 @@ class HistoryTests(unittest.TestCase):
         self.assertIn(f'period1={D-7*h.DAY-h.WIB}&',request.call_args.args[1])
         self.assertEqual(h.status()['bars'],1)
         self.assertEqual(h.candles('AAAA')[0]['close'],105)
+
+    @patch('history.request_chart')
+    def test_saves_yahoo_entry_action_and_keeps_its_first_observation(self, request):
+        request.return_value = dict(chart(), events={"dividends": {"one": {"date": D+7200}}})
+        h.sync(['AAAA'], NOW)
+        h.sync(['AAAA'], NOW+h.DAY)
+        with storage.connection() as db:
+            self.assertEqual(entry_actions(db, {"AAAA"}),
+                             {"AAAA": [dict(date=D, kind="dividends", knownAt=NOW)]})
+            self.assertEqual(entry_actions(db, {"AAAA"}, retrospective=True),
+                             {"AAAA": [dict(date=D, kind="dividends")]})
 
     @patch('history.request_chart')
     def test_split_reload(self,request):

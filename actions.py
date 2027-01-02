@@ -1,22 +1,97 @@
 """Read-only Yahoo cross-check against local prices; never adjust bars here."""
 import json
+import logging
 import math
 import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone
+from pathlib import Path
+import re
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from urllib3.exceptions import HTTPError as TransportError
 from feed import request_chart, normalize, WIB
 from storage import connection
 
 DAY = 86400
+ROOT = Path(__file__).parent
 
 
 def init_actions(db):
     db.execute("""CREATE TABLE IF NOT EXISTS action_checks(
         code TEXT PRIMARY KEY, first INTEGER, last INTEGER, checked INTEGER,
         note TEXT, events TEXT)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS yahoo_entry_actions (
+        code TEXT, session INTEGER, kind TEXT, observed INTEGER,
+        PRIMARY KEY(code,session,kind)) WITHOUT ROWID""")
+
+
+def yahoo_entry_events(chart, first, end):
+    groups = chart.get("events") or {}
+    if not isinstance(groups, dict):
+        return
+    for kind in ("splits", "dividends"):
+        events = groups.get(kind)
+        if not isinstance(events, dict):
+            continue
+        for event in events.values():
+            stamp = event.get("date") if isinstance(event, dict) else None
+            if isinstance(stamp, int):
+                session = (stamp + WIB) // DAY * DAY
+                if first <= session < end:
+                    yield session, kind
+
+
+def entry_actions(db, codes, *, retrospective=False):
+    """Positive event evidence from Yahoo and published exchange disclosures."""
+    result = {}
+
+    def add(code, session, kind, known, source=None):
+        if code not in codes:
+            return
+        events = result.setdefault(code, {})
+        key = (session, kind)
+        previous = events.get(key)
+        if previous and not source and previous.get("knownAt", 0) <= (known or 0):
+            return
+        events[key] = dict(date=session, kind=kind)
+        if known is not None:
+            events[key]["knownAt"] = known
+        if source is not None:
+            events[key]["source"] = source
+
+    for code, checked, raw in db.execute("""SELECT code, checked, events
+        FROM action_checks WHERE note IN ('', 'Perlu cek ulang')"""):
+        for session, kind, _ in json.loads(raw):
+            add(code, session, kind, None if retrospective else checked)
+    for code, session, kind, observed in db.execute("SELECT * FROM yahoo_entry_actions"):
+        add(code, session, kind, None if retrospective else observed)
+
+    for path in (ROOT / "data" / "corporate-actions.json", ROOT / ".local" / "corporate-actions.json"):
+        if not path.is_file():
+            continue
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8-sig"))
+            events = []
+            for row in rows:
+                code, kind, source = row["code"], row["kind"], row["source"]
+                published = datetime.fromisoformat(row["publishedAt"])
+                url = urlsplit(source)
+                if (not re.fullmatch(r"[A-Z]{4}", code) or kind not in ("rights", "splits", "dividends") or
+                        published.utcoffset() is None or url.scheme != "https" or not url.hostname):
+                    raise ValueError("Data aksi korporasi tidak valid")
+                day = date.fromisoformat(row["exDate"])
+                session = int(datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp())
+                events.append((code, session, kind, int(published.timestamp()), source))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+            logging.getLogger(__name__).warning("Jadwal aksi korporasi di %s tidak bisa dibaca", path)
+            continue
+        for event in events:
+            add(*event)
+    return {code: sorted(events.values(), key=lambda e: (not bool(e.get("source")), -e["date"]))
+            for code, events in result.items()}
 
 
 def inspect_chart(chart, prices, now):
