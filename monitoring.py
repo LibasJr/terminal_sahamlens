@@ -6,9 +6,14 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
+import re
+from urllib3.exceptions import HTTPError as TransportError
+
 import activity
 import data_audit
 import history
+import issuers
+import research
 import storage
 import virtual
 from feed import WIB, yahoo_activity
@@ -93,3 +98,24 @@ def audit(request: Request):
     with storage.connection() as db:
         db.execute("BEGIN")
         return data_audit.inspect(db)
+
+
+@router.get("/api/admin/fundamentals/{code}")
+def fundamentals(request: Request, code: str):
+    if virtual.public() or not virtual.trusted(request):
+        raise HTTPException(403, "Audit hanya tersedia di terminal lokal.")
+    if not re.fullmatch("[A-Z]{4}", code) or code == "IHSG":
+        raise HTTPException(422, "Gunakan kode emiten empat huruf.")
+    with storage.connection() as db:
+        master = issuers.latest(db)[3]
+        issuer = master.get(code)
+        if issuer is None:
+            raise HTTPException(404, "Kode tidak ditemukan di master emiten lokal.")
+        session = virtual.latest(db)
+    try:
+        annual = research.annual(code, strict=True)
+    except (OSError, TransportError, ValueError, TypeError, KeyError, IndexError):
+        raise HTTPException(502, "Laporan Yahoo Finance belum bisa dibaca.")
+    return dict(code=code, issuer=issuer["name"], annual=annual, fields=research.fields,
+                date=time.strftime('%Y-%m-%d',time.gmtime(session)) if session is not None else None,
+                fetched_at=int(time.time()), source="Yahoo Finance")

@@ -17,7 +17,7 @@ cache = {}
 fields = ["TotalRevenue","NetIncome","StockholdersEquity","TotalAssets","BasicEPS","OperatingCashFlow","OrdinarySharesNumber"]
 
 
-def annual(code):
+def annual(code, *, strict=False):
     symbol = code + ".JK"
     url = (f"https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{symbol}"
            f"?symbol={symbol}&type=" + ",".join("annual"+x for x in fields)
@@ -26,6 +26,8 @@ def annual(code):
     if r.status == 429:
         raise HTTPException(429, "Batas Yahoo tercapai. Coba lagi nanti.")
     if r.status != 200:
+        if strict and r.status not in (404, 422):
+            raise HTTPException(502, f"Yahoo Finance mengembalikan HTTP {r.status}.")
         return []
     years = {}
     for col in json.loads(r.data)["timeseries"]["result"]:

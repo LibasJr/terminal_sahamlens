@@ -2,6 +2,7 @@ import {period,type Actions,type Groups} from './research.ts';
 import { cohort, liquid, walk } from "./walk.ts";
 import { riskLevels, entryStatus, day, reference, technicalScore, type Input } from "./rating.ts";
 import type { Candle } from "./engine.ts";
+import { recordCalibration, type CalibrationBuckets } from "./signalMetrics.ts";
 
 // Keep the selection fixed before checking any future fills.
 const rules = ["Dasar", "Smart Entry", "Kekuatan relatif", "Kombinasi"];
@@ -11,7 +12,7 @@ const average = (b: ReturnType<typeof bucket>) => b.count ? b.sum / b.count : nu
 export function evaluate(index: Candle[], inputs: Input[], cutoff: string) {
   return simulate(index,inputs,cutoff).stats;
 }
-export function simulate(index: Candle[], inputs: Input[], cutoff: string, audit?:{groups:Groups;actions:Actions;expand?:boolean}) {
+export function simulate(index: Candle[], inputs: Input[], cutoff: string, audit?:{groups:Groups;actions:Actions;expand?:boolean;calibration?:CalibrationBuckets;onlyDiagnostics?:boolean}) {
   const sessions = index.filter(b => day(b.time) <= cutoff);
   if (!sessions.length || day(sessions.at(-1)!.time) !== cutoff)
     throw Error("Tanggal akhir IHSG tidak ditemukan");
@@ -25,6 +26,7 @@ export function simulate(index: Candle[], inputs: Input[], cutoff: string, audit
   const periods: ReturnType<typeof cohort>[] = [];
   const trials = [1,3,5].map(h => ({ h, train:rules.map(bucket), test:rules.map(bucket) }));
   for (let i = 20; i < sessions.length - 1; i++) {
+    if(audit?.onlyDiagnostics && (i % 5 !== 0 || i + 5 >= sessions.length)) continue;
     const base = reference(sessions.slice(0, i + 1), Date.parse(day(sessions[i].time)) / 1000 + 86399);
     const ordered = universe.flatMap(x => {
       try {
@@ -37,10 +39,12 @@ export function simulate(index: Candle[], inputs: Input[], cutoff: string, audit
     if (i % 5 === 0 && i+5 < sessions.length) {
       const dates = sessions.slice(i-19,i+1).map(b=>day(b.time));
       if(audit)audit.groups.push(...period(base,ordered,dates,sessions.slice(i+1,i+6),audit.actions,audit.expand));
-      periods.push(cohort(base.date,base.regime,ordered.map(o=>({
+      if(audit?.calibration)recordCalibration(audit.calibration,base.date,ordered,dates,sessions.slice(i+1,i+6));
+      if(!audit?.onlyDiagnostics)periods.push(cohort(base.date,base.regime,ordered.map(o=>({
         prices:o.x.prices, atr:riskLevels(o.bars)?.atr ?? 0, liquid:liquid(o.bars,dates),
       })),sessions.slice(i+1,i+6).map(b=>day(b.time))));
     }
+    if(audit?.onlyDiagnostics)continue;
     const entry = sessions[i+1];
     // Freeze all orderings before looking up any fill. Ties retain baseline order.
     const lists = rules.map((_,k) => [...ordered].sort((a,b) =>

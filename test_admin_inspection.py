@@ -91,3 +91,23 @@ class AdminInspectionTests(unittest.TestCase):
             result = client.get("/api/admin/activity").json()["rows"][0]
             self.assertFalse(result["online"])
             self.assertEqual(result["last_login"],row["last_login"])
+
+    def test_fundamental_audit_uses_terminal_master_and_real_archive_session(self):
+        app = FastAPI()
+        app.include_router(monitoring.router)
+        with storage.connection() as db:
+            issuers.latest(db)
+            db.execute("INSERT INTO issuer_snapshots(stamp,source,digest,payload) VALUES(1,'CSV','test',?)",
+                       (json.dumps({"AAAA":{"name":"Emiten uji","board":"Utama"}}),))
+            db.execute("INSERT INTO daily_yahoo VALUES('IHSG',86400,10,10,10,10,0)")
+        payload = [{"end":"1969-12-31","currency":"IDR","NetIncome":1000}]
+        with TestClient(app, base_url="http://localhost", client=("127.0.0.1",12345)) as client:
+            with patch("research.annual", return_value=payload) as annual:
+                url = "/api/admin/fundamentals/"
+                self.assertEqual(client.get(url+"BBBB").status_code, 404)
+                self.assertEqual(client.get(url+"AAAA", headers={"sec-fetch-site":"cross-site"}).status_code, 403)
+                annual.assert_not_called()
+                data = client.get(url+"AAAA").json()
+                self.assertEqual(data["annual"], payload)
+                self.assertEqual(data["date"], "1970-01-02")
+                annual.assert_called_once_with("AAAA", strict=True)

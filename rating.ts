@@ -111,11 +111,9 @@ export function valuation(price: number, y: Annual) {
   return { per: multiple(y.NetIncome), pbv: multiple(y.StockholdersEquity) };
 }
 
-export function score(input: Input, base: Base) {
-  const { code, annual } = input;
-  const { bars, last, delta, technical, tech, high, low, ratio, vs, stretch } = technicalScore(input, base);
+export function fundamentalScore(annual: Annual[], date: string) {
   const [y, p] = annual
-    .filter((a) => a.end <= base.date)
+    .filter((a) => a.end <= date)
     .sort((a, b) => b.end.localeCompare(a.end));
   if (
     !y ||
@@ -126,7 +124,7 @@ export function score(input: Input, base: Base) {
     +y.end.slice(0, 4) - +p.end.slice(0, 4) !== 1
   )
     throw Error("Dua laporan tahunan belum sebanding");
-  if (Date.parse(base.date) - Date.parse(y.end) > 548 * 86400000)
+  if (Date.parse(date) - Date.parse(y.end) > 548 * 86400000)
     throw Error("Laporan lebih dari 18 bulan");
   const a = y.NetIncome,
     b = p.NetIncome,
@@ -165,6 +163,13 @@ export function score(input: Input, base: Base) {
     ],
   ];
   const fund = fundamental.reduce((n, x) => n + x[2], 0);
+  return { y, fund, fundamental, roe, growth };
+}
+
+export function score(input: Input, base: Base) {
+  const { code, annual } = input;
+  const { bars, last, delta, technical, tech, high, low, ratio, vs, stretch } = technicalScore(input, base);
+  const { y, fund, fundamental, roe, growth } = fundamentalScore(annual, base.date);
   return {
     code,
     price: last.close,
