@@ -1,3 +1,4 @@
+import { AdminInspection } from "./AdminInspection";
 import { useEffect, useState } from "react";
 import {
   Activity, CalendarClock, Database, Radio, RefreshCw, Server,
@@ -40,11 +41,13 @@ const uptime = (seconds: number) => {
 };
 
 export function AdminMonitoring({ open }: { open: (page: number) => void }) {
+  const [tab, setTab] = useState<"monitoring" | "activity" | "audit">("monitoring");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
+    if (tab !== "monitoring") return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
@@ -82,7 +85,7 @@ export function AdminMonitoring({ open }: { open: (page: number) => void }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [refresh]);
+  }, [refresh, tab]);
 
   const data = snapshot;
   const archive = data?.archive;
@@ -98,10 +101,16 @@ export function AdminMonitoring({ open }: { open: (page: number) => void }) {
         <h1>Admin &amp; Monitoring</h1>
         <p>Pantau server, data pasar, dan sinkronisasi Terminal SahamLens.</p>
       </div>
-      <button type="button" disabled={busy} onClick={() => setRefresh(n => n + 1)}>
-        <RefreshCw size={16} /> {busy ? "Memeriksa…" : "Segarkan"}
+      <button type="button" disabled={busy && tab === "monitoring"} onClick={() => setRefresh(n => n + 1)}>
+        <RefreshCw size={16} /> {busy && tab === "monitoring" ? "Memeriksa…" : "Segarkan"}
       </button>
     </div>
+    <div className="tools admin-tabs" role="group" aria-label="Bagian admin">
+      {([["monitoring","Status sistem"],["activity","Aktivitas pengguna"],["audit","Audit data"]] as const).map(([id,label]) =>
+        <button key={id} type="button" className={tab === id ? "active" : ""} aria-pressed={tab === id}
+          onClick={() => setTab(id)}>{label}</button>)}
+    </div>
+    {tab !== "monitoring" ? <AdminInspection key={tab} tab={tab} refresh={refresh} /> : <>
     {error && <p className="admin-alert" role="alert">{error} {data && "Angka di bawah berasal dari pemeriksaan terakhir."}</p>}
     {data && <>
       <div className="admin-snapshot">
@@ -182,6 +191,7 @@ export function AdminMonitoring({ open }: { open: (page: number) => void }) {
           </dl>
         </section>
       </div>
+    </>}
     </>}
     <div className="admin-links" aria-label="Menu terkait">
       {[

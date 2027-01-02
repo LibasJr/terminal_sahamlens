@@ -1044,3 +1044,15 @@ nav button:last-child {
   .admin-snapshot span { margin-left: 0; }
 }
 nav .admin-nav { white-space: normal; text-align: left; line-height: 1.25; } nav .admin-nav svg { flex-shrink: 0; }
+
+.admin-tabs { flex-wrap: wrap; margin: 0; }
+.admin-inspection { min-width: 0; }
+.admin-audit { display: grid; gap: 12px; }
+.admin-counts { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.admin-counts > div { flex: 1 1 170px; background: #0d1824; border: 1px solid var(--line); border-radius: 7px; padding: 11px 13px; }
+.admin-counts dt { color: #a2b8cb; font-size: 13px; }
+.admin-counts dd { color: #e4f2fe; font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 5px 0 0; }
+.admin-table { max-width: 100%; overflow-x: auto; margin: 12px 0; }
+.admin-table th, .admin-table td { padding: 9px 10px; text-align: left; white-space: nowrap; }
+.admin-pagination { justify-content: flex-end; }
+.admin-inspection small { display: block; margin-top: 10px; }

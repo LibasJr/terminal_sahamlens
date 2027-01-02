@@ -1,4 +1,5 @@
 """Personal, local virtual account. Never routes an order to a broker."""
+import activity
 import os, logging, threading
 import asyncio, re, sqlite3, storage, enrollment
 from contextlib import closing, contextmanager
@@ -138,6 +139,21 @@ class Destination(BaseModel):
 def send_code(data:Destination,request:Request):
     return enrollment.issue(data.email,request.client.host)
 
+@router.get("/presence")
+def presence(request: Request):
+    if not request.cookies.get(COOKIE):
+        return {"authenticated": False}
+    try:
+        with session(request) as db:
+            authorize(db, request)
+            db.execute("BEGIN IMMEDIATE")
+            authorize(db, request)
+            activity.record(db, int(time.time()))
+        return {"authenticated": True}
+    except HTTPException:
+        return {"authenticated": False}
+
+
 @router.get("/status")
 def status(request:Request):
     try:
@@ -196,6 +212,7 @@ def login(data:Login,response:Response):
             raise HTTPException(401,"Nama atau kata sandi salah")
         db.execute("UPDATE virtual_user SET failed=0,cooldown=0,token=?,expires=?",
                    (hashlib.sha256(token.encode()).hexdigest(),now+28800))
+        activity.record(db, now, login=True)
     response.set_cookie(COOKIE,token,secure=public(),httponly=True,samesite="strict",max_age=28800,path="/api/virtual" if public() else "/api")
     return {"ok":True,"recovery":recovery}
 

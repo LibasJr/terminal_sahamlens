@@ -6,6 +6,8 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
+import activity
+import data_audit
 import history
 import storage
 import virtual
@@ -53,3 +55,41 @@ def snapshot(request: Request):
                 schedule=dict(active=active, hour=history.AUTO_HOUR, interval=history.AUTO_INTERVAL,
                               next_at=next_sync.timestamp() if active else None,
                               running=history.lock.locked(), job=history.state.copy()))
+
+
+@router.get("/api/admin/activity")
+def users(request: Request):
+    if virtual.public() or not virtual.trusted(request):
+        raise HTTPException(403, "Aktivitas hanya tersedia di terminal lokal.")
+    now = int(time.time())
+    with storage.connection() as db:
+        members = db.execute("SELECT email,wallet,status FROM members ORDER BY email").fetchall()
+        local = activity.snapshot(db, now)
+    rows = []
+    if local:
+        rows.append(dict(**local, kind="Akun lokal", status="active"))
+    for name, key, status in members:
+        info = None
+        unavailable = False
+        if key and status == "active":
+            try:
+                with virtual.wallet(key) as db:
+                    info = activity.snapshot(db, now)
+                    unavailable = info is None
+            except (HTTPException, sqlite3.Error, OSError):
+                unavailable = True
+        rows.append(dict(name=name, kind="Akun email", status=status, unavailable=unavailable,
+                         last_login=info["last_login"] if info else None,
+                         last_seen=info["last_seen"] if info else None,
+                         online=info["online"] if info else False))
+    rows.sort(key=lambda row: (not row["online"], -(row["last_seen"] or 0), row["name"].casefold()))
+    return dict(as_of=now, window=activity.WINDOW, rows=rows)
+
+
+@router.get("/api/admin/audit")
+def audit(request: Request):
+    if virtual.public() or not virtual.trusted(request):
+        raise HTTPException(403, "Audit hanya tersedia di terminal lokal.")
+    with storage.connection() as db:
+        db.execute("BEGIN")
+        return data_audit.inspect(db)

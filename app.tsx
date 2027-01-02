@@ -339,6 +339,24 @@ import { Library } from "./Library";
 function App() {
   const localAdmin = location.protocol !== "file:" &&
     ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+  useEffect(() => {
+    if (location.protocol === "file:") return;
+    const controller = new AbortController();
+    const reportPresence = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetch("/api/virtual/presence", {
+        headers: { "X-SahamLens": "virtual" }, cache: "no-store", signal: controller.signal,
+      }).catch(() => {});
+    };
+    reportPresence();
+    const timer = window.setInterval(reportPresence, 60_000);
+    document.addEventListener("visibilitychange", reportPresence);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", reportPresence);
+    };
+  }, []);
   const [guides,markers]=state<Levels&{code:string}>({code:""})
   const [history, records] = state<Market | null>(null),
     [origin, source] = state("CSV");
