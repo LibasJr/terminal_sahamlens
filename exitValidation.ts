@@ -1,6 +1,6 @@
 import type { Candle } from "./engine.ts";
 import { archiveInputs, type ArchiveSource } from "./archive.ts";
-import { floorTick, raisedAtrStop } from "./limit.ts";
+import { initialAtrStop, raisedAtrStop, stopFill } from "./limit.ts";
 import { day, riskLevels } from "./rating.ts";
 import { phase, type Groups } from "./research.ts";
 import { simulate } from "./ranking.ts";
@@ -15,7 +15,7 @@ export const methods = [
   "SL 2 ATR / TP 4 ATR",
   "Trailing 1 ATR",
 ] as const;
-type Exit = NonNullable<ReturnType<typeof exitTrade>>;
+type Exit = NonNullable<ReturnType<typeof exitTrade>> & { stop?: number };
 
 export function compareExits(
   path: (Candle | undefined)[],
@@ -33,17 +33,18 @@ export function compareExits(
     return null;
   const bars = path as Candle[];
   const entry = bars[0].open;
-  let stop = Math.max(1, floorTick(entry - atr));
+  let stop = initialAtrStop(entry, atr);
   let trailing: Exit | undefined;
   for (let i = 0; i < bars.length; i++) {
     const bar = bars[i];
-    if (bar.low <= stop) {
-      const price = Math.min(stop, bar.open);
+    const price = stopFill(bar, stop);
+    if (price !== null) {
       trailing = {
         reason: "stop",
         price,
         time: bar.time,
         net: netTradeReturn(entry, price, costs),
+        stop,
       };
       break;
     }
@@ -56,7 +57,7 @@ export function compareExits(
     ...fixed,
     exitTrade(path, atr, 1, 5, costs)!,
     exitTrade(path, atr, 2, 5, costs)!,
-    trailing ?? fixed[2],
+    trailing ?? { ...fixed[2], stop },
   ];
 }
 
@@ -65,6 +66,9 @@ type Position = {
   date: string;
   entryDate: string;
   entry: number;
+  atr: number;
+  low: number;
+  marks: { time: number; net: number }[];
   costs: typeof tradeCosts;
   exits: Exit[];
 };
@@ -145,14 +149,48 @@ function track(
     date,
     entryDate: dates[0],
     entry: path[0].open,
+    atr,
+    low: Math.min(...path.map((bar) => bar!.low)),
+    marks: path.map((bar) => ({
+      time: bar!.time,
+      net: netTradeReturn(path[0]!.open, bar!.close, costs),
+    })),
     costs,
     exits: results,
   });
 }
 
+function archiveDrawdown(baskets: Position[][], method: number) {
+  let equity = 1,
+    peak = 1,
+    drawdown = 0;
+  for (const basket of baskets) {
+    const startingEquity = equity;
+    for (let i = 0; i < 5; i++) {
+      const movement = basket.reduce((total, row) => {
+        const mark = row.marks[i];
+        const exit = row.exits[method];
+        return total + (mark.time >= exit.time ? exit.net : mark.net);
+      }, 0);
+      // Five original selection slots. A position omitted from the matched sample stays in cash.
+      equity = startingEquity * (1 + movement / 500);
+      peak = Math.max(peak, equity);
+      drawdown = Math.min(drawdown, 100 * (equity / peak - 1));
+    }
+  }
+  return drawdown;
+}
+
 function summarize(g: Group) {
   const { rows, ...counts } = g;
   const count = rows.length;
+  const byDate = new Map<string, Position[]>();
+  for (const row of rows) {
+    const basket = byDate.get(row.date);
+    if (basket) basket.push(row);
+    else byDate.set(row.date, [row]);
+  }
+  const baskets = [...byDate.values()];
   const metrics = methods.map((method, n) => {
     const exits = rows.map((row) => row.exits[n]);
     const values = exits.map((exit) => exit.net);
@@ -163,6 +201,8 @@ function summarize(g: Group) {
       mean: count ? sum / count : null,
       win: count ? (100 * values.filter((x) => x > 0).length) / count : null,
       worst: count ? Math.min(...values) : null,
+      drawdown:
+        count && g.source === "archive" ? archiveDrawdown(baskets, n) : null,
       versusH5: count
         ? rows.reduce(
             (total, row) => total + row.exits[n].net - row.exits[2].net,
@@ -177,7 +217,10 @@ function summarize(g: Group) {
   const details = [...rows]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 25);
-  return { ...counts, count, metrics, details };
+  const worst = metrics.map(
+    ({ worst }, i) => rows.find((row) => row.exits[i].net === worst) ?? null,
+  );
+  return { ...counts, count, metrics, details, worst };
 }
 
 export function exitValidation(source: ArchiveSource, journal: Journal) {

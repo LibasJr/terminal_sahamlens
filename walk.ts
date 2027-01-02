@@ -11,8 +11,21 @@ export function liquid(bars: Candle[], dates: string[]) {
 export const tradeCosts = { buyFee: 0.0015, sellFee: 0.0025, slippage: 0.001 };
 
 export function netTradeReturn(entry: number, exit: number, costs = tradeCosts) {
-  return 100 * (exit * (1 - costs.slippage) * (1 - costs.sellFee) /
-    (entry * (1 + costs.slippage) * (1 + costs.buyFee)) - 1);
+  return 100 * (netSale(exit, costs) / buyCost(entry, costs) - 1);
+}
+
+export function buyCost(price: number, costs = tradeCosts) {
+  return price * (1 + costs.slippage) * (1 + costs.buyFee);
+}
+
+export function netSale(price: number, costs = tradeCosts) {
+  return price * (1 - costs.slippage) * (1 - costs.sellFee);
+}
+
+export function validTradeBar(bar: Candle | undefined): bar is Candle {
+  return !!bar && bar.volume > 0 && bar.low > 0 &&
+    bar.low <= Math.min(bar.open, bar.close) && bar.high >= Math.max(bar.open, bar.close) &&
+    Number.isFinite(bar.high);
 }
 
 export function exitTrade(path: (Candle | undefined)[], atr: number, stopATR: number, horizon=5, costs=tradeCosts) {
@@ -22,8 +35,7 @@ export function exitTrade(path: (Candle | undefined)[], atr: number, stopATR: nu
   const close = (price: number, reason: string, time: number) => ({reason,price,time,
     net:netTradeReturn(entry,price,costs)});
   for (const [i,b] of path.entries()) {
-    if (!b || !(b.volume > 0 && b.low > 0 && b.low <= Math.min(b.open,b.close) &&
-        b.high >= Math.max(b.open,b.close) && Number.isFinite(b.high))) return null;
+    if (!validTradeBar(b)) return null;
     if (stopATR) {
       if (b.open <= stop) return close(b.open,"stop",b.time);
       if (b.open >= target) return close(target,"target",b.time);

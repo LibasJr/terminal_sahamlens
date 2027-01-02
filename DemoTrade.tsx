@@ -1,6 +1,7 @@
 import { Auth, Backup, Equity } from "./Account19";
 import { useEffect, useState, type ReactNode } from "react";
 import { initial } from "./paper";
+import { PaperExitComparison, type PaperExitReport } from "./PaperExitComparison";
 import { day } from "./rating";
 import { LockKeyhole, Wallet } from "lucide-react";
 
@@ -48,6 +49,7 @@ type Portfolio = {
     pnl: number | null;
   }[];
   paper: ReturnType<typeof initial> | null;
+  paperExits: PaperExitReport;
   message: string;
 };
 export type Levels = { entry?: number; sl?: number; tp?: number };
@@ -266,6 +268,7 @@ export function DemoTrade({
         </section>
       ) : tab === "Validasi 2027" ? (
         <>
+          <PaperExitComparison report={a.paperExits} />
           <section>
             <h2>Paper trading otomatis · empat strategi tetap</h2>
             <p>

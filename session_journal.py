@@ -12,6 +12,7 @@ from feed import WIB
 import history
 import issuers
 import job_history
+import paper_compare
 from storage import connection
 
 router = APIRouter()
@@ -151,14 +152,16 @@ def run_once():
     try:
         changed = settle(now)
         plan_count, radar_count = publish(now) or (0,0)
+        paper_sessions = paper_compare.update(cutoff(now))
     except Exception:
         entry = job_history.start("journal","server",now)
         job_history.finish(entry,"failed","Pemeriksaan jurnal gagal. Periksa log server.")
         raise
-    if changed or plan_count or radar_count:
+    if changed or plan_count or radar_count or paper_sessions:
         entry = job_history.start("journal","server",now)
         job_history.finish(entry,"done",
-            f"{plan_count} rencana tercatat · {radar_count} radar diperbarui · {changed} hasil jurnal berubah.",
+            f"{plan_count} rencana tercatat · {radar_count} radar diperbarui · {changed} hasil jurnal berubah."
+            + (f" · {paper_sessions} sesi paper trading TP/SL diproses." if paper_sessions else ""),
             processed=changed, imported=plan_count)
 
 

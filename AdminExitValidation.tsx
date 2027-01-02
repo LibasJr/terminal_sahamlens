@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { methods, type exitValidation } from "./exitValidation";
+import { initialAtrStop } from "./limit";
 import { tradeCosts } from "./walk";
 
 type Report = ReturnType<typeof exitValidation>;
@@ -42,6 +43,7 @@ export function AdminExitValidation({ refresh }: { refresh: number }) {
 
   const choices = report?.samples.filter(g => g.source === source && g.phase === phase) ?? [];
   const sample = choices.find(g => g.rule === rule) ?? choices[0];
+  const worst = sample?.worst[5];
 
   return <section className="admin-inspection">
     <h2>Perbandingan cara keluar</h2>
@@ -75,14 +77,24 @@ export function AdminExitValidation({ refresh }: { refresh: number }) {
       {sample?.count ? <>
         <div className="admin-table" tabIndex={0} role="region" aria-label="Tabel validasi TP/SL">
           <table>
-            <thead><tr>{["Cara keluar", "Posisi", "Posisi untung", "Rata-rata neto", "Selisih vs H+5", "Hasil terburuk", "Stop loss", "Take profit", "Tutup sesi"].map(label =>
+            <thead><tr>{["Cara keluar", "Posisi", "Posisi untung", "Rata-rata neto", "Selisih vs H+5", "Hasil terburuk", ...(source === "archive" ? ["Drawdown harian"] : []), "Stop loss", "Take profit", "Tutup sesi"].map(label =>
               <th key={label} scope="col">{label}</th>)}</tr></thead>
             <tbody>{sample.metrics.map(row => <tr key={row.method}>
               <td>{row.method}</td><td>{fmt(row.count)}</td><td>{pct(row.win)}</td><td>{pct(row.mean)}</td>
-              <td>{diff(row.versusH5)}</td><td>{pct(row.worst)}</td><td>{fmt(row.stop)}</td><td>{fmt(row.target)}</td><td>{fmt(row.time)}</td>
+              <td>{diff(row.versusH5)}</td><td>{pct(row.worst)}</td>{source === "archive" && <td>{pct(row.drawdown)}</td>}
+              <td>{fmt(row.stop)}</td><td>{fmt(row.target)}</td><td>{fmt(row.time)}</td>
             </tr>)}</tbody>
           </table>
         </div>
+        {source === "archive" && <small>Drawdown historis memakai nilai portofolio pada penutupan harian dengan bobot 20% per posisi. Slot tanpa data pembanding dihitung sebagai kas.</small>}
+        {worst && <details>
+          <summary>Telusuri hasil trailing terburuk · {worst.code} · {pct(worst.exits[5].net)}</summary>
+          <p>Masuk {worst.entryDate} di Rp{fmt(worst.entry)} · keluar {new Date(worst.exits[5].time * 1000).toISOString().slice(0, 10)} di Rp{fmt(worst.exits[5].price)}
+            {" · "}ATR saat sinyal Rp{fmt(worst.atr)} ({pct(100 * worst.atr / worst.entry)} dari harga masuk).</p>
+          <p>Stop awal Rp{fmt(initialAtrStop(worst.entry, worst.atr))} · stop saat keluar Rp{fmt(worst.exits[5].stop ?? 0)}
+            {" · "}harga terendah H+1 sampai H+5 Rp{fmt(worst.low)}.
+            {worst.exits[5].reason === "time" && " Stop tidak tersentuh. Posisi keluar saat tutup H+5."}</p>
+        </details>}
         <details>
           <summary>Rincian {sample.details.length} posisi terbaru</summary>
           <div className="tools">

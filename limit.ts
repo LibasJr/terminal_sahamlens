@@ -13,6 +13,12 @@ export const floorTick = (p: number) => {
 export function raisedAtrStop(stop: number, close: number, atr: number, width: number) {
   return Math.max(stop, floorTick(close - width * atr));
 }
+export function initialAtrStop(entry: number, atr: number) {
+  return Math.max(1, floorTick(entry - atr));
+}
+export function stopFill(bar: Candle, stop: number) {
+  return bar.low <= stop ? Math.min(stop, bar.open) : null;
+}
 export function sizeOrder(
   capital: number,
   risk: number,

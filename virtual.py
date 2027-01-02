@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from typing import Literal
 from storage import connection
 import history
+import paper_compare
 from feed import WIB
 
 START = 100_000_000
@@ -48,6 +49,7 @@ def init():
     with connection() as db:
         enrollment.init(db)
         db.execute('CREATE TABLE IF NOT EXISTS paper_snapshot(id INTEGER PRIMARY KEY,stamp INTEGER,payload TEXT)')
+        paper_compare.init(db)
         schema(db)
 
 
@@ -90,6 +92,7 @@ def wallet(key='',new=False):
         # Resolve market reads explicitly even if the wallet has a shadow table.
         db.execute('CREATE TEMP VIEW daily_yahoo AS SELECT * FROM market.daily_yahoo')
         db.execute('CREATE TEMP VIEW paper_snapshot AS SELECT * FROM market.paper_snapshot')
+        db.execute('CREATE TEMP VIEW paper_exit_snapshot AS SELECT * FROM market.paper_exit_snapshot')
         with db:
             yield db
 
@@ -343,7 +346,8 @@ def account(request:Request):
         trades=[dict(stamp=a,session=b,code=c,side=d,lots=e,price=f,amount=g,pnl=h,reason=r) for a,b,c,d,e,f,g,h,r in db.execute("SELECT stamp,session,code,side,lots,price,amount,pnl,reason FROM virtual_log LEFT JOIN v19_reasons USING(nonce) ORDER BY id DESC LIMIT 100")]
         paper=db.execute("SELECT payload FROM paper_snapshot WHERE id=1").fetchone()
         return dict(name=name,cash=cash,initial=START,session=stamp,fresh=fresh(stamp),quotes=quotes,positions=positions,trades=trades,
-                    paper=json.loads(paper[0]) if paper else None,message=message,**ex.extras(db))
+                    paper=json.loads(paper[0]) if paper else None, paperExits=paper_compare.read(db),
+                    message=message,**ex.extras(db))
 
 def update_paper():
     global message

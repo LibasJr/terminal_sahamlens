@@ -15,6 +15,7 @@ import fundamental_archive
 import fundamental_sync
 import history
 import job_history
+import paper_compare
 import session_journal
 import issuers
 import research
@@ -163,3 +164,12 @@ def signal_journal(request: Request):
     if virtual.public() or not virtual.trusted(request):
         raise HTTPException(403, "Audit jurnal hanya tersedia di terminal lokal.")
     return session_journal.read_plans(limit=90)
+
+
+@router.get("/api/admin/paper-exits")
+def paper_exits(request: Request):
+    if virtual.public() or not virtual.trusted(request):
+        raise HTTPException(403, "Paper trading hanya tersedia di terminal lokal.")
+    with storage.connection() as db:
+        paper_compare.init(db)
+        return paper_compare.read(db)
