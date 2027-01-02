@@ -1056,3 +1056,10 @@ nav .admin-nav { white-space: normal; text-align: left; line-height: 1.25; } nav
 .admin-table th, .admin-table td { padding: 9px 10px; text-align: left; white-space: nowrap; }
 .admin-pagination { justify-content: flex-end; }
 .admin-inspection small { display: block; margin-top: 10px; }
+
+.session-plan { margin-bottom: 16px; }
+.session-plan h2 { margin: 0; }
+.session-plan p, .session-plan small { color: #a2b8cb; }
+.session-plan small { background: none; border: 0; padding: 0; white-space: normal; }
+.session-plan .headline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.session-plan td small { display: block; margin-top: 3px; }

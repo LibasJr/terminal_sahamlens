@@ -1,5 +1,11 @@
 # SahamLens 0.19
 
+## Rencana Sesi dan jurnal validasi
+
+Buka **Riset Harian** untuk melihat rencana otomatis dari penutupan Yahoo di SQLite. Server memeriksa arsip setiap dua menit dengan Node.js 24. Setelah minimal 70% master emiten selaras dengan sesi IHSG, terminal menyimpan satu rencana per penutupan. Rencana memakai daftar Mean reversion + filter yang sama dengan evaluasi terminal. Pasar bearish atau kandidat kurang dari lima tercatat sebagai kas. Daftar rencana menampilkan 30 penutupan terakhir dan mempertahankan versi formula, biaya, waktu terbit, serta kandidat asli.
+
+H+1 adalah sesi IHSG pertama setelah tanggal acuan. Jurnal memakai harga buka H+1 untuk masuk dan harga tutup H+1, H+3, atau H+5 untuk keluar. Fee beli 0,15%, jual 0,25%, dan slippage 0,10% per sisi. Batas risiko 2 ATR di rencana adalah referensi, sedangkan jurnal memakai horizon tetap. Jika rencana terbit setelah sesi masuk dimulai atau harga acuan berubah akibat koreksi arsip, hasil ditahan. Candle yang belum tersedia atau bervolume nol dapat diperiksa kembali pada sinkronisasi berikutnya. Return berbasis harga dan biaya simulasi.
+
 ## Sinkronisasi fundamental otomatis
 
 Server lokal mengambil laporan tahunan dari Yahoo Finance dalam batch maksimal 16 emiten setiap 20 menit. Emiten yang berhasil diperiksa masuk antrean lagi setelah 24 jam. Cakupan penuh bergantung pada jumlah emiten dan respons Yahoo. Saat Yahoo membatasi permintaan, batch berikutnya menunggu 2 jam. Snapshot terakhir yang berhasil tetap tersedia saat sumber gagal. Waktu pengambilan Yahoo dicatat sebagai waktu observasi.

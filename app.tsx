@@ -1,3 +1,4 @@
+import { SessionPlanner } from "./SessionPlanner";
 import { AdminMonitoring } from "./AdminMonitoring";
 import {DemoTrade,type Levels} from "./DemoTrade"
 import {aggregate,frames,validSeries,cleanMarket} from "./frames"
@@ -1509,6 +1510,7 @@ function App() {
         {page === 13 && localAdmin && <AdminMonitoring open={open} />}
         {page===12&&<DemoTrade chart={(code,levels)=><Plot data={[]} code={code} step={1440} levels={levels} />} />}
         {page===11&&<Evaluation/>}
+        {page === 10 && !local && <SessionPlanner />}
         {page === 10 &&
           (local || !online || running ? (
             <section>

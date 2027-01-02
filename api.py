@@ -15,6 +15,7 @@ from issuers import refresh
 import virtual
 import monitoring
 import fundamental_sync
+import session_journal
 
 
 @asynccontextmanager
@@ -31,15 +32,17 @@ async def lifespan(app):
     sync = None
     if not virtual.public() and os.getenv("LENS_FUNDAMENTAL_SCHEDULER") != "cron":
         sync = asyncio.create_task(fundamental_sync.scheduler())
+    journal = asyncio.create_task(session_journal.scheduler())
     task = asyncio.create_task(watch())
     try:
         yield
     finally:
         paper.cancel()
         task.cancel()
+        journal.cancel()
         if sync:
             sync.cancel()
-        await asyncio.gather(task,paper,*([sync] if sync else []),return_exceptions=True)
+        await asyncio.gather(task,paper,journal,*([sync] if sync else []),return_exceptions=True)
 
 
 from fastapi.responses import JSONResponse
@@ -112,6 +115,7 @@ from history import router as history_api
 app.include_router(virtual.router)
 app.include_router(history_api)
 app.include_router(monitoring.router)
+app.include_router(session_journal.router)
 app.include_router(research_api)
 app.include_router(router)
 app.include_router(library)

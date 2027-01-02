@@ -64,7 +64,8 @@ export function shortlist(index: Candle[], inputs: Input[]) {
     .flatMap((x) => {
       try {
         const a = technicalScore(x, base, index.at(-1)!.time + 86399);
-        const atr = riskLevels(a.bars)?.atr;
+        const risk = riskLevels(a.bars);
+        const atr = risk?.atr;
         if (!atr || !liquid(a.bars, dates)) return [];
         const { hits, z } = features(a.bars, atr);
         return [
@@ -74,6 +75,7 @@ export function shortlist(index: Candle[], inputs: Input[]) {
             vs: a.vs,
             price: a.last.close,
             atr,
+            stop: risk?.stop ?? null,
             z,
             ratio: a.ratio,
             high: a.high,

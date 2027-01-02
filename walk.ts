@@ -8,12 +8,19 @@ export function liquid(bars: Candle[], dates: string[]) {
     recent.reduce((s,b) => s + b.close*b.volume,0) / 20 >= 1_000_000_000;
 }
 
-export function exitTrade(path: (Candle | undefined)[], atr: number, stopATR: number, horizon=5) {
+export const tradeCosts = { buyFee: 0.0015, sellFee: 0.0025, slippage: 0.001 };
+
+export function netTradeReturn(entry: number, exit: number, costs = tradeCosts) {
+  return 100 * (exit * (1 - costs.slippage) * (1 - costs.sellFee) /
+    (entry * (1 + costs.slippage) * (1 + costs.buyFee)) - 1);
+}
+
+export function exitTrade(path: (Candle | undefined)[], atr: number, stopATR: number, horizon=5, costs=tradeCosts) {
   const entry = path[0]?.open;
   if (!entry || !(entry > 0) || !(atr > 0) || !Number.isFinite(atr)) return null;
   const stop = entry - stopATR*atr, target = entry + stopATR*2*atr;
   const close = (price: number, reason: string) => ({reason,
-    net:100*(price*0.999*0.9975/(entry*1.001*1.0015)-1)});
+    net:netTradeReturn(entry,price,costs)});
   for (const [i,b] of path.entries()) {
     if (!b || !(b.volume > 0 && b.low > 0 && b.low <= Math.min(b.open,b.close) &&
         b.high >= Math.max(b.open,b.close) && Number.isFinite(b.high))) return null;

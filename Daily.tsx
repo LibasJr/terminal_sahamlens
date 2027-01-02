@@ -394,7 +394,7 @@ export default function Daily({
             </section>
           </div>
           {!!data.unknownBoards && <p role="status">Papan belum terverifikasi untuk {data.unknownBoards} kode. Periksa Master emiten di Scanner sebelum mengandalkan filter Pemantauan Khusus.</p>}
-          {data.session&&<section className="next15"><h2>Daftar tinjauan · {data.base.date}</h2>
+          {data.session&&<section className="next15"><h2>Tinjauan dari cakupan laporan · {data.base.date}</h2>
           <p>IHSG {data.base.regime} · {data.session.eligible} saham likuid. {data.session.lists[7].picks.length===5?"Lima kandidat lolos syarat.":"Tidak ada grup lengkap yang lolos filter. Daftar berikut hanya pembanding tanpa filter."} Ranking teknikal ini terpisah dari skor gabungan. Hasil 2026 setelah slippage belum positif.</p>
           <div className="tools">{(data.session.lists[7].picks.length===5?data.session.lists[7]:data.session.lists[6]).picks.map(x=><a key={x.code} href={"https://stockbit.com/symbol/"+x.code.toLowerCase()} target="_blank" rel="noreferrer">{x.code} · {fmt(x.z)} ATR</a>)}<button onClick={()=>open(11,"")}>Evaluasi strategi →</button></div></section>}
           <Evidence data={data} />
